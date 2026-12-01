@@ -49,10 +49,10 @@ export default function OverviewTab({ profile, isOwner }: { profile: Profile; is
               <div className="p-2 rounded-lg bg-[var(--accent)]/10 text-[var(--accent)]">
                 <CheckCircle2 size={18} />
               </div>
-              <h3 className="text-sm font-bold text-[var(--fg-default)] uppercase tracking-wider">Profile Setup</h3>
+              <h3 className="text-sm font-bold text-[var(--fg-default)]">Profile Setup</h3>
             </div>
             <div className="flex justify-between items-end mb-2">
-              <span className="text-3xl font-black text-[var(--fg-default)]">{completion}%</span>
+              <span className="text-3xl font-bold text-[var(--fg-default)]">{completion}%</span>
               <span className="text-xs font-bold text-[var(--fg-muted)]">{completion === 100 ? "Complete" : "Incomplete"}</span>
             </div>
             <div className="h-2 w-full rounded-full bg-[var(--bg-subtle)] overflow-hidden">
@@ -67,10 +67,10 @@ export default function OverviewTab({ profile, isOwner }: { profile: Profile; is
             <div className="p-2 rounded-lg bg-[var(--warning-muted)] text-[var(--warning)]">
               <Star size={18} />
             </div>
-            <h3 className="text-sm font-bold text-[var(--fg-default)] uppercase tracking-wider">Reputation Score</h3>
+            <h3 className="text-sm font-bold text-[var(--fg-default)]">Reputation Score</h3>
           </div>
           <div className="flex items-end gap-2">
-            <span className="text-4xl font-black text-[var(--fg-default)]">{profile.reputation_score || 0}</span>
+            <span className="text-4xl font-bold text-[var(--fg-default)]">{profile.reputation_score || 0}</span>
             <span className="text-xs font-bold text-[var(--fg-muted)] mb-1 pb-0.5">PTS</span>
           </div>
         </div>
@@ -81,10 +81,10 @@ export default function OverviewTab({ profile, isOwner }: { profile: Profile; is
             <div className="p-2 rounded-lg bg-[var(--success-muted)] text-[var(--success)]">
               <ShieldAlert size={18} />
             </div>
-            <h3 className="text-sm font-bold text-[var(--fg-default)] uppercase tracking-wider">Account Status</h3>
+            <h3 className="text-sm font-bold text-[var(--fg-default)]">Account Status</h3>
           </div>
           <div className="mt-2">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold   ${
               profile.status === "active" ? "bg-[var(--success-muted)] text-[var(--success)]" :
               profile.status === "pending" ? "bg-[var(--warning-muted)] text-[var(--warning)]" :
               "bg-[var(--error-muted)] text-[var(--error)]"
@@ -108,12 +108,12 @@ export default function OverviewTab({ profile, isOwner }: { profile: Profile; is
               {profile.avatar_url ? (
                 <img src={profile.avatar_url} alt={profile.name} className="h-full w-full object-cover" />
               ) : (
-                <span className="text-2xl font-extrabold text-[var(--accent)]">{initials}</span>
+                <span className="text-2xl font-bold text-[var(--accent)]">{initials}</span>
               )}
             </div>
             <div className="mb-1">
               <h1 className="text-xl font-bold text-[var(--fg-default)]">{profile.name}</h1>
-              <p className="text-xs font-mono text-[var(--fg-muted)] mt-1">{profile.roll_no} • {profile.programme} '{profile.batch_year?.toString().slice(2) || "XX"}</p>
+              <p className="text-xs text-[var(--fg-muted)] mt-1">{profile.roll_no} • {profile.programme} '{profile.batch_year?.toString().slice(2) || "XX"}</p>
             </div>
           </div>
           <div className="mt-4 text-sm text-[var(--fg-default)]">
@@ -126,23 +126,23 @@ export default function OverviewTab({ profile, isOwner }: { profile: Profile; is
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 flex flex-col items-center justify-center text-center">
             <Folder size={18} className="text-[var(--info)] mb-2" />
-            <span className="text-2xl font-black text-[var(--fg-default)]">{analytics.resources_uploaded}</span>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mt-1">Uploads</span>
+            <span className="text-2xl font-bold text-[var(--fg-default)]">{analytics.resources_uploaded}</span>
+            <span className="text-xs font-bold text-[var(--fg-muted)] mt-1">Uploads</span>
           </div>
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 flex flex-col items-center justify-center text-center">
             <Download size={18} className="text-[var(--success)] mb-2" />
-            <span className="text-2xl font-black text-[var(--fg-default)]">{analytics.total_downloads}</span>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mt-1">Downloads Generated</span>
+            <span className="text-2xl font-bold text-[var(--fg-default)]">{analytics.total_downloads}</span>
+            <span className="text-xs font-bold text-[var(--fg-muted)] mt-1">Downloads Generated</span>
           </div>
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 flex flex-col items-center justify-center text-center">
             <Bookmark size={18} className="text-[var(--warning)] mb-2" />
-            <span className="text-2xl font-black text-[var(--fg-default)]">{analytics.bookmarks}</span>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mt-1">Bookmarks</span>
+            <span className="text-2xl font-bold text-[var(--fg-default)]">{analytics.bookmarks}</span>
+            <span className="text-xs font-bold text-[var(--fg-muted)] mt-1">Bookmarks</span>
           </div>
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 flex flex-col items-center justify-center text-center">
             <Users size={18} className="text-[var(--mod-hub)] mb-2" />
-            <span className="text-2xl font-black text-[var(--fg-default)]">{analytics.circles_joined}</span>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)] mt-1">Study Circles</span>
+            <span className="text-2xl font-bold text-[var(--fg-default)]">{analytics.circles_joined}</span>
+            <span className="text-xs font-bold text-[var(--fg-muted)] mt-1">Study Circles</span>
           </div>
         </div>
       )}

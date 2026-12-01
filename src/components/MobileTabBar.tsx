@@ -46,7 +46,7 @@ export function MobileTabBar() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-2 flex items-center justify-between px-2">
-              <p className="text-overline text-[var(--fg-faint)]">More</p>
+              <p className="text-sm font-medium">More</p>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
@@ -67,7 +67,7 @@ export function MobileTabBar() {
                     aria-current={isActive ? "page" : undefined}
                     className={cn(rowClasses, isActive && "bg-[var(--bg-subtle)] text-[var(--fg-default)]")}
                   >
-                    <item.icon size={18} style={{ color: item.color }} />
+                    <item.icon size={18} />
                     {item.name}
                   </Link>
                 );
@@ -87,8 +87,8 @@ export function MobileTabBar() {
               ) : null}
               {profile?.role === "admin" ? (
                 <Link href="/admin" className={rowClasses}>
-                  <Shield size={18} style={{ color: "var(--mod-admin)" }} />
-                  Admin panel
+                  <Shield size={18} />
+                  Admin
                 </Link>
               ) : null}
               <ThemeMenuItem className="py-2.5 [&_svg]:h-[18px] [&_svg]:w-[18px]" />
@@ -110,7 +110,7 @@ export function MobileTabBar() {
 
       <nav
         aria-label="Primary"
-        className="z-40 shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-raised)] pb-safe md:hidden"
+        className="z-40 shrink-0 border-t border-[var(--border-default)] bg-[var(--bg-base)] pb-safe md:hidden"
       >
         <div className="grid h-[var(--tabbar-h)] grid-cols-5">
           {primaryItems.map((item) => {
@@ -121,14 +121,11 @@ export function MobileTabBar() {
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "relative flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors",
+                  "relative flex flex-col items-center justify-center gap-1 text-xs transition-colors",
                   isActive ? "text-[var(--fg-default)]" : "text-[var(--fg-faint)]",
                 )}
               >
-                {isActive ? (
-                  <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 rounded-b-full" style={{ background: item.color }} />
-                ) : null}
-                <item.icon size={20} strokeWidth={isActive ? 2.2 : 1.8} style={isActive ? { color: item.color } : undefined} />
+                <item.icon size={21} strokeWidth={isActive ? 2.2 : 1.6} />
                 <span>{item.short}</span>
               </Link>
             );
@@ -139,13 +136,10 @@ export function MobileTabBar() {
             onClick={() => setMenuOpen((current) => !current)}
             aria-expanded={menuOpen}
             className={cn(
-              "relative flex flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium transition-colors",
+              "relative flex flex-col items-center justify-center gap-1 text-xs transition-colors",
               menuOpen || moreActive ? "text-[var(--fg-default)]" : "text-[var(--fg-faint)]",
             )}
           >
-            {moreActive && !menuOpen ? (
-              <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 rounded-b-full bg-[var(--accent)]" />
-            ) : null}
             <Menu size={20} strokeWidth={menuOpen || moreActive ? 2.2 : 1.8} />
             <span>More</span>
           </button>

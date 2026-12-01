@@ -111,7 +111,7 @@ export default function ContentTab({ profile, type, isOwner, isAdmin }: ContentT
                     <div>
                       <div className="flex items-center gap-2">
                         <p className={`text-base font-bold ${isDeleted ? "text-[var(--fg-muted)] line-through" : "text-[var(--fg-default)]"}`}>{title}</p>
-                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-[11px] font-bold uppercase text-[var(--error)]">Archived</span>}
+                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-xs font-bold text-[var(--error)]">Archived</span>}
                       </div>
                       
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--fg-muted)]">

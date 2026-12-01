@@ -187,7 +187,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
             {avatarPreview ? (
               <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
             ) : (
-              <span className="text-3xl font-extrabold text-[var(--accent)]">{profile.name.substring(0,2).toUpperCase()}</span>
+              <span className="text-3xl font-bold text-[var(--accent)]">{profile.name.substring(0,2).toUpperCase()}</span>
             )}
           </div>
           

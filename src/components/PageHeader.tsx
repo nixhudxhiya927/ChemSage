@@ -1,50 +1,28 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-import { moduleForPath } from "@/components/navItems";
-import { formatBadge } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 
-/**
- * Page title block. The eyebrow carries the module's colour chip and its
- * section name, so the header reads like the top band of a label.
- */
+/** Page title, one line of explanation, and the page's main actions. */
 export function PageHeader({
   title,
   description,
-  profile,
   action,
-  eyebrow,
 }: {
   title: string;
   description?: string;
+  /** Kept for older call sites; the header no longer shows the programme badge */
   profile?: Profile | null;
   action?: React.ReactNode;
-  /** Overrides the section name derived from the current route */
+  /** Kept for older call sites; headers no longer carry an eyebrow label */
   eyebrow?: string;
 }) {
-  const pathname = usePathname();
-  const navModule = moduleForPath(pathname);
-  const color = navModule?.color ?? "var(--accent)";
-  const label = eyebrow ?? navModule?.group ?? "Workspace";
-
   return (
-    <header className="mb-6 flex animate-slide-up flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <header className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        <p className="text-overline mb-2 flex items-center gap-2 text-[var(--fg-faint)]">
-          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px]" style={{ background: color }} />
-          {label}
-          {profile ? (
-            <>
-              <span aria-hidden="true">/</span>
-              <span>{formatBadge(profile.programme, profile.batch_year)}</span>
-            </>
-          ) : null}
-        </p>
-        <h1 className="text-h1">{title}</h1>
-        {description ? <p className="text-body mt-1.5 max-w-2xl">{description}</p> : null}
+        <h1 className="font-display text-[clamp(1.875rem,3.6vw,2.5rem)] font-bold leading-[1.05]">{title}</h1>
+        {description ? <p className="mt-3 max-w-[60ch] text-[0.9375rem] leading-relaxed text-[var(--fg-muted)]">{description}</p> : null}
       </div>
-      {action ? <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div> : null}
+      {action ? <div className="flex shrink-0 flex-wrap items-center gap-3">{action}</div> : null}
     </header>
   );
 }

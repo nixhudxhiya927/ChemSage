@@ -11,22 +11,26 @@ interface BadgeProps {
   size?: "sm" | "md";
 }
 
+/*
+ * Black and white: weight and outline carry meaning instead of hue.
+ * Ink variants are dark outlines, neutral is grey, and only "error" is red.
+ */
 const variantStyles: Record<BadgeVariant, string> = {
-  accent:  "bg-[var(--accent-muted)] text-[var(--accent)] border-[var(--accent-border)]",
-  success: "bg-[var(--success-muted)] text-[var(--success)] border-[var(--success-border)]",
-  warning: "bg-[var(--warning-muted)] text-[var(--warning)] border-[var(--warning-border)]",
-  error:   "bg-[var(--error-muted)] text-[var(--error)] border-[var(--error-border)]",
-  info:    "bg-[var(--info-muted)] text-[var(--info)] border-[var(--info-border)]",
-  neutral: "bg-[var(--bg-subtle)] text-[var(--fg-muted)] border-[var(--border-default)]",
+  accent:  "border-[var(--fg-default)] text-[var(--fg-default)]",
+  success: "border-[var(--border-strong)] text-[var(--fg-default)]",
+  warning: "border-[var(--fg-default)] text-[var(--fg-default)]",
+  info:    "border-[var(--border-strong)] text-[var(--fg-default)]",
+  error:   "border-[var(--error-border)] text-[var(--error)]",
+  neutral: "border-[var(--border-default)] text-[var(--fg-muted)]",
 };
 
 export function Badge({ children, variant = "neutral", className, size = "sm" }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-[var(--radius-sm)] border font-semibold",
-        size === "sm" && "px-1.5 py-0.5 text-[0.6875rem] leading-4",
-        size === "md" && "px-2.5 py-1 text-xs",
+        "inline-flex items-center gap-1 whitespace-nowrap rounded-full border font-medium",
+        size === "sm" && "px-2 py-px text-xs leading-5",
+        size === "md" && "px-2.5 py-0.5 text-[0.8125rem] leading-5",
         variantStyles[variant],
         className,
       )}
@@ -51,7 +55,7 @@ export function PriorityBadge({ priority }: { priority: string }) {
 /* ═══ Status Badge ═══════════════════════════════════════════════════════════ */
 
 const statusVariant: Record<string, BadgeVariant> = {
-  Pending: "warning",
+  Pending: "neutral",
   "In Progress": "info",
   Completed: "success",
   active: "success",

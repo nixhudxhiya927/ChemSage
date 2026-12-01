@@ -27,7 +27,7 @@ export default function ErrorBoundary({
         <p className="text-body mx-auto mt-3 max-w-sm">
           {error.message || "An unexpected error occurred while loading this page."}
         </p>
-        {error.digest ? <p className="text-mono mt-2 text-[0.6875rem] text-[var(--fg-faint)]">Reference: {error.digest}</p> : null}
+        {error.digest ? <p className="text-mono mt-2 text-xs text-[var(--fg-faint)]">Reference: {error.digest}</p> : null}
         <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
           <Button size="lg" onClick={() => reset()}>
             <RefreshCcw size={16} /> Try again

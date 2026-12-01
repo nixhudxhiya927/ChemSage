@@ -75,7 +75,7 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-[var(--accent)]">{item.count}</p>
-                    <p className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Uploads</p>
+                    <p className="text-xs text-[var(--fg-muted)]">Uploads</p>
                   </div>
                 </div>
               ))
@@ -110,7 +110,7 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-sm font-bold text-[var(--fg-default)]">{item.downloads}</p>
-                    <p className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Downloads</p>
+                    <p className="text-xs text-[var(--fg-muted)]">Downloads</p>
                   </div>
                 </div>
               ))

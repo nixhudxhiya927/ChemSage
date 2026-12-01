@@ -37,11 +37,12 @@ A real-time collaborative workspace featuring direct messaging, study groups, re
 
 ## 🎨 Design System
 
-"Prussian & Chrome": the palette of a reagent shelf.
+Black and white, with room to breathe.
 
-- **Ink & paper**: Prussian blue (`#0F4C81`) on warm bench paper (`#F5F4F0`) in light mode; chrome yellow (`#F7C948`) becomes the accent in dark mode
-- **One pigment per module**: viridian Vault, cadmium-orange Papers, cerulean Planner, cadmium-green Tasks, cobalt-violet Chats, rose-madder Circles. Each module wears its colour as a band, the way bottles do
-- **Typography**: IBM Plex Sans Condensed for headings, IBM Plex Sans for text, IBM Plex Mono for label data (roll numbers, course codes, times). Self-hosted through `next/font`, so no font request leaves the site
+- **Colour**: black ink on white in light mode, white on true black in dark mode. Greys carry hierarchy only. One red, reserved for errors and overdue work
+- **Typography**: one family, Archivo. Its expanded widths set the headings, its normal width sets the text. Self-hosted through `next/font`, so no font request leaves the site
+- **Structure**: space and thin rules group content instead of a card around everything. Class types in the planner are told apart by outline and fill (lecture outlined, lab filled, tutorial dashed), not by colour
+- **The one flourish**: on the landing page the modules are a block of periodic-table tiles that invert on hover
 - **Tokens**: every colour, radius and shadow is a CSS variable in `src/app/globals.css`; light and dark are two sets of the same tokens
 - **Keyboard**: `Ctrl/⌘ + K` opens a command palette that jumps to any module
 - **Feedback**: toasts with undo (Sonner), drag-and-drop task board (dnd kit)

@@ -100,7 +100,7 @@ export default function ForgotPasswordPage() {
         >
           <ArrowLeft size={14} /> Back
         </button>
-        <span className="text-overline text-[0.625rem] text-[var(--fg-faint)]" aria-label={`Step ${step} of 3`}>
+        <span className="text-overline text-xs text-[var(--fg-faint)]" aria-label={`Step ${step} of 3`}>
           Step {step} of 3
         </span>
       </div>

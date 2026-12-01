@@ -40,17 +40,17 @@ export default function SecurityTab({ profile }: { profile: Profile }) {
               <Mail size={20} />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-0.5">Email Address</p>
+              <p className="text-xs font-bold text-[var(--fg-muted)] mb-0.5">Email Address</p>
               <p className="text-sm font-bold text-[var(--fg-default)]">{email}</p>
             </div>
           </div>
           <div>
             {isVerified ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-muted)] px-3 py-1 text-xs font-bold uppercase tracking-wider text-[var(--success)] border border-[var(--success-border)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-muted)] px-3 py-1 text-xs font-bold text-[var(--success)] border border-[var(--success-border)]">
                 <ShieldCheck size={14} /> Verified
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--warning-muted)] px-3 py-1 text-xs font-bold uppercase tracking-wider text-[var(--warning)] border border-[var(--warning-border)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--warning-muted)] px-3 py-1 text-xs font-bold text-[var(--warning)] border border-[var(--warning-border)]">
                 <AlertTriangle size={14} /> Unverified
               </span>
             )}
@@ -64,7 +64,7 @@ export default function SecurityTab({ profile }: { profile: Profile }) {
               <Key size={20} />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-0.5">Password</p>
+              <p className="text-xs font-bold text-[var(--fg-muted)] mb-0.5">Password</p>
               <p className="text-sm font-bold text-[var(--fg-default)]">••••••••••••</p>
             </div>
           </div>
@@ -80,7 +80,7 @@ export default function SecurityTab({ profile }: { profile: Profile }) {
               <LogIn size={20} />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-0.5">Last Login Session</p>
+              <p className="text-xs font-bold text-[var(--fg-muted)] mb-0.5">Last Login Session</p>
               <p className="text-sm font-bold text-[var(--fg-default)]">{lastLogin}</p>
             </div>
           </div>

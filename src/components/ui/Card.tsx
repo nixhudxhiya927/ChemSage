@@ -8,24 +8,23 @@ interface CardProps {
   className?: string;
   hover?: boolean;
   padding?: "none" | "compact" | "default" | "spacious";
-  /** Colour band across the top edge — pass a module pigment, e.g. "var(--mod-vault)". */
+  /** Retired: modules no longer carry colour bands. Accepted so older call sites compile. */
   band?: string;
 }
 
-export function Card({ children, className, hover = false, padding = "default", band }: CardProps) {
+/** A bordered panel. Flat: grouping comes from the rule, not a shadow. */
+export function Card({ children, className, hover = false, padding = "default" }: CardProps) {
   return (
     <div
       className={cn(
-        "relative rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)] transition-[border-color,box-shadow] duration-[var(--duration-default)]",
-        padding === "compact" && "p-4",
-        padding === "default" && "p-5",
-        padding === "spacious" && "p-6",
-        hover && "hover:border-[var(--border-strong)] hover:shadow-[var(--elev-md)]",
-        band && "overflow-hidden",
+        "relative rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] transition-colors duration-[var(--duration-default)]",
+        padding === "compact" && "p-5",
+        padding === "default" && "p-6",
+        padding === "spacious" && "p-8",
+        hover && "hover:border-[var(--border-strong)]",
         className,
       )}
     >
-      {band ? <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px]" style={{ background: band }} /> : null}
       {children}
     </div>
   );
@@ -43,20 +42,16 @@ interface StatCardProps {
   className?: string;
 }
 
-export function StatCard({ label, value, icon: Icon, iconColor = "text-[var(--accent)]", trend, subtext, className }: StatCardProps) {
+export function StatCard({ label, value, icon: Icon, trend, subtext, className }: StatCardProps) {
   return (
     <Card padding="compact" className={className}>
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-overline text-[var(--fg-faint)]">{label}</p>
-        {Icon && <Icon size={16} className={cn("shrink-0", iconColor)} />}
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <p className="text-sm text-[var(--fg-muted)]">{label}</p>
+        {Icon && <Icon size={16} className="shrink-0 text-[var(--fg-faint)]" />}
       </div>
-      <p className="font-display text-[2rem] font-semibold leading-none tabular text-[var(--fg-default)]">{value}</p>
-      {trend && (
-        <p className={cn("text-caption mt-2", trend.positive ? "text-[var(--success)]" : "text-[var(--error)]")}>
-          {trend.value}
-        </p>
-      )}
-      {subtext && <p className="text-caption mt-2 text-[var(--fg-faint)]">{subtext}</p>}
+      <p className="font-display text-[2rem] font-semibold leading-none tabular">{value}</p>
+      {trend && <p className={cn("mt-2 text-sm", trend.positive ? "text-[var(--fg-muted)]" : "text-[var(--error)]")}>{trend.value}</p>}
+      {subtext && <p className="mt-2 text-sm text-[var(--fg-faint)]">{subtext}</p>}
     </Card>
   );
 }
@@ -70,13 +65,10 @@ interface SectionHeaderProps {
   action?: React.ReactNode;
 }
 
-export function SectionHeader({ title, icon: Icon, iconColor, action }: SectionHeaderProps) {
+export function SectionHeader({ title, action }: SectionHeaderProps) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-3">
-      <h2 className="text-overline flex items-center gap-2 text-[var(--fg-muted)]">
-        {Icon && <Icon size={14} className={iconColor} />}
-        {title}
-      </h2>
+    <div className="mb-4 flex items-baseline justify-between gap-3">
+      <h2 className="text-h3">{title}</h2>
       {action}
     </div>
   );

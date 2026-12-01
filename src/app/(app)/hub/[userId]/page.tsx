@@ -264,7 +264,7 @@ export default function DirectMessagePage() {
               <span className="block truncate text-xs leading-tight text-[var(--fg-muted)]">
                 {syncing ? "Connecting…" : (
                   <>
-                    <span className="text-mono text-[0.6875rem]">{otherUser.roll_no}</span> · {otherUser.programme} {otherUser.batch_year}
+                    {otherUser.roll_no}, {otherUser.programme} {otherUser.batch_year}
                   </>
                 )}
               </span>
@@ -316,8 +316,8 @@ export default function DirectMessagePage() {
                     onContextMenu={(event) => openMenu(event, message)}
                   >
                     <MessageDisplay content={message.content} />
-                    <p className={cn("mt-1 flex items-center justify-end gap-1 text-[0.6875rem] tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
-                      {message.is_edited ? <span>edited ·</span> : null}
+                    <p className={cn("mt-1 flex items-center justify-end gap-1 text-xs tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
+                      {message.is_edited ? <span>edited</span> : null}
                       <time dateTime={message.created_at}>{clockTime(message.created_at)}</time>
                       {isMe ? <CheckCheck size={12} aria-label="Sent" /> : null}
                     </p>
@@ -385,13 +385,13 @@ export default function DirectMessagePage() {
       </div>
 
       {/* Context column */}
-      <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-[var(--border-default)] bg-[var(--bg-raised)] xl:block">
+      <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-[var(--border-default)] bg-[var(--bg-raised)] 2xl:block">
         <div className="border-b border-[var(--border-default)] p-5 text-center">
           <Avatar name={otherUser.name} src={otherUser.avatar_url} size={72} className="mx-auto" />
           <h2 className="text-h2 mt-3">{otherUser.name}</h2>
           <p className="text-mono mt-1 text-[0.75rem] text-[var(--fg-muted)]">{otherUser.roll_no}</p>
           <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-            {otherUser.programme} · batch of {otherUser.batch_year}
+            {otherUser.programme}, batch of {otherUser.batch_year}
           </p>
           <Link href={`/profile/${otherUser.id}`} className="mt-3 inline-block text-xs font-semibold text-[var(--accent)] hover:underline">
             View profile
@@ -407,7 +407,7 @@ export default function DirectMessagePage() {
                 </span>
                 <span className="min-w-0">
                   <span className="block truncate text-[0.8125rem] font-semibold text-[var(--fg-default)]">{room.name}</span>
-                  {room.location ? <span className="block truncate text-[0.6875rem] text-[var(--fg-muted)]">{room.location}</span> : null}
+                  {room.location ? <span className="block truncate text-xs text-[var(--fg-muted)]">{room.location}</span> : null}
                 </span>
               </Link>
             ))}
@@ -417,7 +417,7 @@ export default function DirectMessagePage() {
             {sharedClasses.map((cls) => (
               <div key={cls.id} className="rounded-[var(--radius-md)] px-2 py-1.5">
                 <p className="truncate text-[0.8125rem] font-semibold text-[var(--fg-default)]">{cls.subject}</p>
-                <p className="truncate text-[0.6875rem] text-[var(--fg-muted)]">{cls.type}</p>
+                <p className="truncate text-xs text-[var(--fg-muted)]">{cls.type}</p>
               </div>
             ))}
           </ContextSection>
@@ -473,7 +473,7 @@ function ContextSection({ icon: Icon, title, empty, children }: { icon: typeof C
   const items = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
   return (
     <section>
-      <h3 className="text-overline mb-2 flex items-center gap-1.5 px-2 text-[0.625rem] text-[var(--fg-faint)]">
+      <h3 className="text-overline mb-2 flex items-center gap-1.5 px-2 text-xs text-[var(--fg-faint)]">
         <Icon size={12} /> {title}
       </h3>
       {items.length === 0 ? <p className="px-2 text-xs text-[var(--fg-faint)]">{empty}</p> : <div className="space-y-0.5">{children}</div>}

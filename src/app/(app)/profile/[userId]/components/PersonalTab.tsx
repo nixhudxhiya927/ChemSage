@@ -68,7 +68,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
         <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Full Name</label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Full Name</label>
               <input 
                 name="name"
                 value={formData.name}
@@ -79,7 +79,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
             </div>
             
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Roll Number <span className="text-[11px] text-[var(--error)] ml-1">(Read Only)</span></label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Roll Number <span className="text-xs text-[var(--error)] ml-1">(Read Only)</span></label>
               <input 
                 value={profile.roll_no}
                 disabled
@@ -90,7 +90,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Batch Year</label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Batch Year</label>
               <input 
                 name="batch_year"
                 type="number"
@@ -101,7 +101,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
               />
             </div>
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Programme</label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Programme</label>
               <input 
                 value={profile.programme}
                 disabled
@@ -111,7 +111,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
           </div>
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Biography</label>
+            <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Biography</label>
             <textarea 
               name="bio"
               value={formData.bio}
@@ -121,7 +121,7 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
               placeholder="Tell us a little bit about yourself..."
               className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] p-3 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors resize-none"
             />
-            <p className="text-right text-[11px] text-[var(--fg-muted)] mt-1">{formData.bio.length} / 255</p>
+            <p className="text-right text-xs text-[var(--fg-muted)] mt-1">{formData.bio.length} / 255</p>
           </div>
         </div>
 

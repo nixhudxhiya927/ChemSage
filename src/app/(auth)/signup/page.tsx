@@ -111,7 +111,6 @@ export default function SignupPage() {
       </Link>
 
       <AuthHeading
-        eyebrow="New account"
         title="Request access"
         description="Tell us who you are. A student admin approves every new account before it can sign in."
       />
@@ -144,7 +143,7 @@ export default function SignupPage() {
             parsedRoll ? (
               <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--success)]">
                 <BadgeCheck size={13} />
-                <span className="text-mono">{parsedRoll.roll_no}</span> · {parsedRoll.programme} · batch of {parsedRoll.batch_year}
+                {parsedRoll.roll_no}, {parsedRoll.programme}, batch of {parsedRoll.batch_year}
               </span>
             ) : (
               "Format: CY + year + B, S or D + three digits."

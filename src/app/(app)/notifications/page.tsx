@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, BellRing, Check, CheckCheck, Trash2, X } from "lucide-react";
+import { BellRing, Check, CheckCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { notificationCategory } from "@/components/notifications/NotificationPortal";
 import { PageHeader } from "@/components/PageHeader";
@@ -218,7 +218,7 @@ export default function NotificationsPage() {
                             onClick={() => !n.is_read && void markRead(n.id)}
                             className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
                           >
-                            Open <ArrowUpRight size={12} />
+                            Open
                           </Link>
                         ) : null}
                       </div>

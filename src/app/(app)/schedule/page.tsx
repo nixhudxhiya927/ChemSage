@@ -20,10 +20,23 @@ const supabase = createClientComponentClient();
 type EntryType = ScheduleEntry["type"];
 type FormState = Pick<ScheduleEntry, "subject" | "type" | "room_no" | "day_of_week" | "start_time" | "end_time">;
 
-const TYPE_STYLE: Record<EntryType, { color: string; label: string }> = {
-  Lecture: { color: "var(--mod-schedule)", label: "Lecture" },
-  Lab: { color: "var(--mod-archive)", label: "Lab" },
-  Tutorial: { color: "var(--mod-tasks)", label: "Tutorial" },
+/** Black and white: the kind of class is told apart by outline and fill, not hue. */
+const TYPE_STYLE: Record<EntryType, { label: string; block: string; swatch: string }> = {
+  Lecture: {
+    label: "Lecture",
+    block: "border border-[var(--border-strong)] bg-[var(--bg-base)]",
+    swatch: "border border-[var(--fg-default)]",
+  },
+  Lab: {
+    label: "Lab",
+    block: "border border-transparent bg-[var(--bg-muted)]",
+    swatch: "bg-[var(--bg-muted)]",
+  },
+  Tutorial: {
+    label: "Tutorial",
+    block: "border border-dashed border-[var(--fg-muted)] bg-[var(--bg-base)]",
+    swatch: "border border-dashed border-[var(--fg-default)]",
+  },
 };
 
 const todayName = () => WEEKDAY_INDEX[new Date().getDay()];
@@ -240,10 +253,10 @@ export default function ClassPlannerPage() {
             <span>
               <strong className="tabular text-[var(--fg-default)]">{Math.round((weeklyMinutes / 60) * 10) / 10}</strong> hours of contact time
             </span>
-            <span className="ml-auto hidden items-center gap-4 sm:flex">
+            <span className="ml-auto hidden items-center gap-5 sm:flex">
               {(Object.keys(TYPE_STYLE) as EntryType[]).map((type) => (
-                <span key={type} className="flex items-center gap-1.5 text-xs">
-                  <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px]" style={{ background: TYPE_STYLE[type].color }} />
+                <span key={type} className="flex items-center gap-2">
+                  <span aria-hidden="true" className={cn("h-3 w-4 rounded-[3px]", TYPE_STYLE[type].swatch)} />
                   {TYPE_STYLE[type].label}
                 </span>
               ))}
@@ -268,7 +281,7 @@ export default function ClassPlannerPage() {
                     )}
                   >
                     <span className="text-xs font-semibold">{day.slice(0, 3)}</span>
-                    <span className={cn("tabular mt-0.5 text-[0.6875rem]", selected ? "opacity-80" : "text-[var(--fg-faint)]")}>
+                    <span className={cn("tabular mt-0.5 text-xs", selected ? "opacity-80" : "text-[var(--fg-faint)]")}>
                       {byDay[day].length || "–"}
                     </span>
                     {day === today ? <span aria-label="Today" className={cn("mt-1 h-1 w-1 rounded-full", selected ? "bg-[var(--accent-fg)]" : "bg-[var(--accent)]")} /> : <span className="mt-1 h-1" />}
@@ -280,35 +293,34 @@ export default function ClassPlannerPage() {
           </div>
 
           {/* Desktop: the whole week */}
-          <div
-            className="hidden overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)] lg:grid"
-            style={{ gridTemplateColumns: `repeat(${visibleDays.length}, minmax(0, 1fr))` }}
-          >
+          {/* One row per day; the day's classes run left to right in time order */}
+          <div className="hidden border-t border-[var(--fg-default)] lg:block">
             {visibleDays.map((day) => {
               const isToday = day === today;
               return (
-                <section key={day} aria-label={day} className={cn("flex min-h-[26rem] flex-col border-r border-[var(--border-subtle)] last:border-r-0", isToday && "bg-[var(--accent-muted)]")}>
-                  <header className={cn("flex items-center justify-between border-b px-3 py-2.5", isToday ? "border-[var(--accent)]" : "border-[var(--border-default)]")}>
-                    <span className={cn("text-[0.8125rem] font-semibold", isToday ? "text-[var(--accent)]" : "text-[var(--fg-default)]")}>
-                      {day.slice(0, 3)}
-                      {isToday ? <span className="text-overline ml-2 text-[0.5625rem]">Today</span> : null}
-                    </span>
+                <section key={day} aria-label={day} className="grid grid-cols-[10rem_minmax(0,1fr)] gap-8 border-b border-[var(--border-default)] py-6">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold">{day}</h2>
+                    <p className="mt-1 text-sm text-[var(--fg-muted)]">
+                      {isToday ? "Today" : byDay[day].length ? `${byDay[day].length} ${byDay[day].length === 1 ? "class" : "classes"}` : "Free"}
+                    </p>
                     <button
                       type="button"
                       onClick={() => openNew(day)}
-                      aria-label={`Add a class on ${day}`}
-                      className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
+                      className="mt-3 inline-flex items-center gap-1.5 text-sm text-[var(--fg-muted)] underline-offset-4 hover:text-[var(--fg-default)] hover:underline"
                     >
-                      <Plus size={14} />
+                      <Plus size={14} /> Add
                     </button>
-                  </header>
-                  <div className="flex flex-1 flex-col gap-2 p-2">
-                    {byDay[day].length === 0 ? (
-                      <p className="mt-6 text-center text-xs text-[var(--fg-faint)]">Free</p>
-                    ) : (
-                      byDay[day].map((entry) => <ClassBlock key={entry.id} entry={entry} onEdit={openEdit} />)
-                    )}
                   </div>
+                  {byDay[day].length === 0 ? (
+                    <p className="self-center text-[0.9375rem] text-[var(--fg-faint)]">No classes</p>
+                  ) : (
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-3">
+                      {byDay[day].map((entry) => (
+                        <ClassBlock key={entry.id} entry={entry} onEdit={openEdit} />
+                      ))}
+                    </div>
+                  )}
                 </section>
               );
             })}
@@ -415,14 +427,16 @@ function ClassBlock({ entry, onEdit }: { entry: ScheduleEntry; onEdit: (entry: S
     <button
       type="button"
       onClick={() => onEdit(entry)}
-      className="group relative w-full overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-raised)] py-2 pl-3.5 pr-2.5 text-left shadow-[var(--elev-sm)] transition-[border-color,box-shadow] hover:border-[var(--border-strong)] hover:shadow-[var(--elev-md)]"
+      className={cn(
+        "group relative w-full overflow-hidden rounded-[var(--radius-md)] px-4 py-3.5 text-left transition-colors hover:border-[var(--fg-default)]",
+        style.block,
+      )}
     >
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1" style={{ background: style.color }} />
-      <p className="text-mono text-[0.6875rem] font-medium text-[var(--fg-muted)]">
-        {formatTime(entry.start_time)} – {formatTime(entry.end_time)}
+      <p className="text-xs tabular text-[var(--fg-muted)]">
+        {formatTime(entry.start_time)} to {formatTime(entry.end_time)}, {entry.type.toLowerCase()}
       </p>
-      <p className="mt-1 text-[0.8125rem] font-semibold leading-snug text-[var(--fg-default)]">{entry.subject}</p>
-      <p className="mt-1 flex items-center gap-1 truncate text-[0.6875rem] text-[var(--fg-muted)]">
+      <p className="mt-1.5 text-[0.9375rem] font-semibold leading-snug text-[var(--fg-default)]">{entry.subject}</p>
+      <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--fg-muted)]">
         <MapPin size={11} className="shrink-0" />
         <span className="truncate">{entry.room_no}</span>
       </p>
@@ -449,7 +463,7 @@ function DayList({ day, entries, isToday, onEdit, onAdd }: { day: string; entrie
         <ol className="space-y-2">
           {entries.map((entry) => (
             <li key={entry.id} className="flex gap-3">
-              <span className="text-mono w-[4.5rem] shrink-0 pt-2.5 text-right text-[0.6875rem] text-[var(--fg-muted)]">
+              <span className="text-mono w-[4.5rem] shrink-0 pt-2.5 text-right text-xs text-[var(--fg-muted)]">
                 <Clock size={11} className="mr-1 inline" />
                 {formatTime(entry.start_time)}
               </span>

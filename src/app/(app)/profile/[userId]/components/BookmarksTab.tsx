@@ -102,7 +102,7 @@ export default function BookmarksTab({ profile }: { profile: Profile }) {
                     <div>
                       <p className="text-base font-bold text-[var(--fg-default)]">{title}</p>
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-[var(--fg-muted)]">
-                        <span className="rounded bg-[var(--bg-base)] px-1.5 py-0.5 border border-[var(--border-default)] uppercase tracking-wider text-[11px]">
+                        <span className="rounded bg-[var(--bg-base)] px-1.5 py-0.5 border border-[var(--border-default)] text-xs">
                           {type}
                         </span>
                         <span>•</span>

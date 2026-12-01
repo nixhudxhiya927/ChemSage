@@ -134,7 +134,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
           <div className="grid sm:grid-cols-2 gap-6">
             {/* Avatar Upload */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Profile Picture</label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Profile Picture</label>
               <div className="flex flex-col items-center gap-4 p-4 border border-dashed border-[var(--border-default)] rounded-xl bg-[var(--bg-base)]">
                 <div className="relative h-24 w-24 rounded-full overflow-hidden border-2 border-[var(--bg-subtle)] bg-[var(--bg-raised)] flex items-center justify-center">
                   {avatarPreview ? (
@@ -162,7 +162,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
 
             {/* Banner Upload */}
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Profile Banner</label>
+              <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Profile Banner</label>
               <div className="flex flex-col items-center gap-4 p-4 border border-dashed border-[var(--border-default)] rounded-xl bg-[var(--bg-base)] h-full justify-between">
                 <div className="relative w-full h-24 rounded-lg overflow-hidden border-2 border-[var(--bg-subtle)] bg-[var(--bg-raised)] flex items-center justify-center">
                   {bannerPreview ? (
@@ -195,7 +195,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
           <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">About Me</h3>
           
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Bio</label>
+            <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Bio</label>
             <textarea 
               name="bio"
               value={formData.bio}
@@ -205,7 +205,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
               placeholder="Tell us a little bit about yourself..."
               className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] p-3 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors resize-none"
             />
-            <p className="text-right text-[11px] text-[var(--fg-muted)] mt-1">{formData.bio.length} / 255</p>
+            <p className="text-right text-xs text-[var(--fg-muted)] mt-1">{formData.bio.length} / 255</p>
           </div>
         </div>
 
@@ -214,7 +214,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
           <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Academic Details</h3>
           
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Research Interests (Comma separated)</label>
+            <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Research Interests (Comma separated)</label>
             <input 
               name="interests"
               value={formData.interests}
@@ -225,7 +225,7 @@ export default function SettingsTab({ profile, setProfile }: SettingsTabProps) {
           </div>
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Preferred Subjects (Comma separated)</label>
+            <label className="text-xs font-bold text-[var(--fg-muted)] mb-2 block">Preferred Subjects (Comma separated)</label>
             <input 
               name="subjects"
               value={formData.subjects}

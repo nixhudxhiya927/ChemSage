@@ -56,7 +56,7 @@ export default function OverviewSection({ stats, auditLogs }: OverviewProps) {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-[var(--fg-default)]">{log.admin?.name || "System"}</span>
-                      <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--fg-muted)]">
+                      <span className="text-xs px-2 py-0.5 rounded-md bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--fg-muted)]">
                         {log.action_type}
                       </span>
                     </div>

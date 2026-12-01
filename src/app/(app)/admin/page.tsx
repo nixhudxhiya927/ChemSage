@@ -154,7 +154,7 @@ export default function AdminPage() {
                   {tab.label}
                   
                   {tab.id === "Pending Approvals" && pendingUsers.length > 0 && (
-                    <span className={`ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
+                    <span className={`ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-xs font-bold ${
                       isActive ? "bg-[var(--bg-inset)] text-[var(--accent)]" : "bg-[var(--accent)] text-[var(--accent-fg)]"
                     }`}>
                       {pendingUsers.length}

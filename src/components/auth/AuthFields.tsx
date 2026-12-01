@@ -1,17 +1,17 @@
 "use client";
 
 import { forwardRef, useId, useState } from "react";
-import { Eye, EyeOff, FlaskConical } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { Input, fieldClasses } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 
 /** Title block shared by the sign-in, sign-up and reset screens. */
 export function AuthHeading({ title, description, eyebrow }: { title: string; description: React.ReactNode; eyebrow?: string }) {
   return (
-    <div className="mb-7">
+    <div className="mb-9">
       {eyebrow ? <p className="text-overline mb-3 text-[var(--accent)]">{eyebrow}</p> : null}
-      <h1 className="font-display text-[2rem] font-bold leading-none tracking-tight">{title}</h1>
-      <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">{description}</p>
+      <h1 className="font-display text-[2.25rem] font-bold leading-[1.05]">{title}</h1>
+      <p className="mt-3 text-[0.9375rem] leading-relaxed text-[var(--fg-muted)]">{description}</p>
     </div>
   );
 }
@@ -28,15 +28,15 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(({ label, hint, as
   const fieldId = id ?? generatedId;
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <label htmlFor={fieldId} className="text-xs font-semibold text-[var(--fg-muted)]">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <label htmlFor={fieldId} className="text-sm font-medium text-[var(--fg-default)]">
           {label}
         </label>
         {aside}
       </div>
       <Input ref={ref} id={fieldId} className={cn("h-11", className)} aria-describedby={hint ? `${fieldId}-hint` : undefined} {...props} />
       {hint ? (
-        <p id={`${fieldId}-hint`} className="mt-1.5 text-xs text-[var(--fg-faint)]">
+        <p id={`${fieldId}-hint`} className="mt-2 text-sm text-[var(--fg-muted)]">
           {hint}
         </p>
       ) : null}
@@ -52,8 +52,8 @@ export function PasswordField({ label, aside, hint, id, className, ...props }: F
 
   return (
     <div>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <label htmlFor={fieldId} className="text-xs font-semibold text-[var(--fg-muted)]">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <label htmlFor={fieldId} className="text-sm font-medium text-[var(--fg-default)]">
           {label}
         </label>
         {aside}
@@ -70,7 +70,7 @@ export function PasswordField({ label, aside, hint, id, className, ...props }: F
           {visible ? <EyeOff size={17} /> : <Eye size={17} />}
         </button>
       </div>
-      {hint ? <p className="mt-1.5 text-xs text-[var(--fg-faint)]">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-sm text-[var(--fg-muted)]">{hint}</p> : null}
     </div>
   );
 }
@@ -78,9 +78,6 @@ export function PasswordField({ label, aside, hint, id, className, ...props }: F
 /** Shown on auth screens when the app runs without a Supabase project. */
 export function DemoNotice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mb-5 flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-muted)] px-3.5 py-2.5 text-[0.8125rem] font-medium leading-snug text-[var(--warning)]">
-      <FlaskConical size={15} className="mt-0.5 shrink-0" />
-      <div>{children}</div>
-    </div>
+    <p className="mb-6 border-l-2 border-[var(--fg-default)] pl-3 text-sm leading-relaxed text-[var(--fg-muted)]">{children}</p>
   );
 }

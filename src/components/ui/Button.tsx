@@ -6,21 +6,21 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
 type Size = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] font-semibold transition-[background-color,border-color,color,transform] duration-[var(--duration-default)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] font-medium transition-[background-color,border-color,color,transform] duration-[var(--duration-default)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
   primary: "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]",
   secondary:
-    "border border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-default)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]",
+    "border border-[var(--border-strong)] bg-transparent text-[var(--fg-default)] hover:border-[var(--fg-default)]",
   ghost: "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
   danger: "bg-[var(--error-solid)] text-[var(--on-solid)] hover:brightness-110",
   "danger-ghost": "text-[var(--error)] hover:bg-[var(--error-muted)]",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-xs",
-  md: "h-10 px-4 text-[0.8125rem]",
-  lg: "h-12 px-6 text-sm",
+  sm: "h-9 px-3.5 text-[0.8125rem]",
+  md: "h-10 px-4 text-sm",
+  lg: "h-12 px-6 text-[0.9375rem]",
 };
 
 export function buttonClasses({

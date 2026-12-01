@@ -63,7 +63,7 @@ export default function ActivityTab({ profile }: { profile: Profile }) {
                           <FileText size={14} className="text-[var(--success)]" />
                           <span>Uploaded a resource: <span className="font-bold text-[var(--fg-default)]">{item.details?.title}</span></span>
                         </div>
-                        <p className="text-[11px] text-[var(--fg-muted)] mt-1 uppercase font-bold tracking-wider">{item.details?.category}</p>
+                        <p className="text-xs text-[var(--fg-muted)] mt-1 font-bold">{item.details?.category}</p>
                       </>
                     )}
                     {item.target_type === 'resource' && item.action_type === 'edit_resource' && (
@@ -84,7 +84,7 @@ export default function ActivityTab({ profile }: { profile: Profile }) {
                           <Users size={14} className="text-[var(--mod-hub)]" />
                           <span>{item.action_type === 'create_room' ? 'Created study group' : 'Joined study group'}: <span className="font-bold text-[var(--fg-default)]">{item.details?.name || item.details?.room_id}</span></span>
                         </div>
-                        {item.details?.location && <p className="text-[11px] text-[var(--fg-muted)] mt-1 uppercase font-bold tracking-wider">{item.details?.location}</p>}
+                        {item.details?.location && <p className="text-xs text-[var(--fg-muted)] mt-1 font-bold">{item.details?.location}</p>}
                       </>
                     )}
                     {item.target_type === 'profile' && (
@@ -102,13 +102,13 @@ export default function ActivityTab({ profile }: { profile: Profile }) {
                   </div>
                   
                   <div className="flex flex-col items-end gap-2 shrink-0">
-                    <span className="text-[11px] text-[var(--fg-muted)] font-mono">
+                    <span className="text-xs text-[var(--fg-muted)]">
                       {new Date(item.created_at).toLocaleDateString()} • {formatTime(item.created_at)}
                     </span>
                     {(item.target_type === 'resource' || item.target_type === 'room') && (
                       <Link 
                         href={item.target_type === 'resource' ? "/vault" : `/groups/${item.target_id}`} 
-                        className="inline-flex items-center gap-1 text-[11px] font-bold uppercase text-[var(--accent)] hover:text-[var(--fg-default)] transition-colors"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent)] hover:text-[var(--fg-default)] transition-colors"
                       >
                         View <ArrowRight size={12} />
                       </Link>

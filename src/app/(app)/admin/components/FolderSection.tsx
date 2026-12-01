@@ -79,7 +79,7 @@ export default function FolderSection({ folders, setFolders, logAdminAction }: F
               </div>
               <Folder size={16} className={node.type === "general" ? "text-[var(--accent)]" : "text-[var(--info)]"} />
               <span className="text-sm font-bold text-[var(--fg-default)]">{node.name}</span>
-              <span className="ml-2 rounded-md bg-[var(--bg-base)] border border-[var(--border-default)] px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <span className="ml-2 rounded-md bg-[var(--bg-base)] border border-[var(--border-default)] px-1.5 py-0.5 text-xs font-bold text-[var(--fg-muted)]">
                 {node.type}
               </span>
             </div>
@@ -122,7 +122,7 @@ export default function FolderSection({ folders, setFolders, logAdminAction }: F
       <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-hidden">
         <div className="bg-[var(--bg-subtle)] px-4 py-3 border-b border-[var(--border-default)] flex items-center gap-2">
           <FolderTree size={16} className="text-[var(--fg-muted)]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Platform Directory Structure</span>
+          <span className="text-xs font-bold text-[var(--fg-muted)]">Platform Directory Structure</span>
         </div>
         <div className="flex flex-col">
           {renderTree(folderTree)}

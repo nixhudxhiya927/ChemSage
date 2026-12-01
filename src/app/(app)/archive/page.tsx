@@ -103,36 +103,36 @@ function UploadModal({ onClose, onSuccess, uploaderId }: UploadModalProps) {
         </div>
         <div onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} onClick={() => inputRef.current?.click()}
           className={`mb-5 flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-6 py-7 transition-all ${file ? "border-[var(--accent)]/50 bg-[var(--accent)]/5" : "border-[var(--border-default)] bg-[var(--bg-subtle)] hover:border-[var(--accent)]"}`}>
-          {file ? (<><FileText size={30} className="text-[var(--accent)]" /><p className="text-sm font-semibold text-[var(--fg-default)] truncate max-w-full px-4">{file.name}</p><p className="text-xs text-[var(--fg-muted)]">{(file.size / 1024 / 1024).toFixed(2)} MB</p></>) : (<><Upload size={30} className="text-[var(--fg-muted)]" /><p className="text-sm font-medium text-[var(--fg-muted)]">Drop file here or <span className="text-[var(--accent)]">browse</span></p><p className="text-xs text-[var(--fg-muted)]">PDF / Images · Max {MAX_FILE_SIZE_MB} MB</p></>)}
+          {file ? (<><FileText size={30} className="text-[var(--accent)]" /><p className="text-sm font-semibold text-[var(--fg-default)] truncate max-w-full px-4">{file.name}</p><p className="text-xs text-[var(--fg-muted)]">{(file.size / 1024 / 1024).toFixed(2)} MB</p></>) : (<><Upload size={30} className="text-[var(--fg-muted)]" /><p className="text-sm font-medium text-[var(--fg-muted)]">Drop file here or <span className="text-[var(--accent)]">browse</span></p><p className="text-xs text-[var(--fg-muted)]">PDF / Images, Max {MAX_FILE_SIZE_MB} MB</p></>)}
           <input ref={inputRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) pickFile(f); }} />
         </div>
         <div className="mb-4">
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Subject Name *</label>
+          <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Subject Name *</label>
           <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Organic Chemistry" className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)]" />
         </div>
         <div className="mb-4 grid grid-cols-2 gap-4">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Course Code</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Course Code</label>
             <input value={courseCode} onChange={(e) => setCourseCode(e.target.value)} placeholder="e.g. CY1001" className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)]" />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Faculty</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Faculty</label>
             <input value={faculty} onChange={(e) => setFaculty(e.target.value)} placeholder="e.g. Dr. Sharma" className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none placeholder:text-[var(--fg-muted)] focus:border-[var(--accent)]" />
           </div>
         </div>
         <div className="mb-4">
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Exam Category</label>
+          <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Exam Category</label>
           <div className="flex flex-wrap gap-2">
             {uploadExamTypes.map((et) => (<button key={et} type="button" onClick={() => setExamType(et)} className={`rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-all ${examType === et ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:bg-[var(--bg-raised)]"}`}>{et}</button>))}
           </div>
         </div>
         <div className="mb-6 grid grid-cols-2 gap-4">
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Year</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Year</label>
             <input type="number" value={year} min={2000} max={new Date().getFullYear()} onChange={(e) => setYear(Number(e.target.value))} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" />
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[var(--fg-muted)]">Semester</label>
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--fg-muted)]">Semester</label>
             <div className="flex h-[42px] overflow-hidden rounded-lg border border-[var(--border-default)]">
               {SEMESTERS.map((s) => (<button key={s} type="button" onClick={() => setSemester(s)} className={`flex-1 text-sm font-semibold transition-all ${semester === s ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bg-base)] text-[var(--fg-muted)] hover:bg-[var(--bg-raised)]"}`}>{s}</button>))}
             </div>
@@ -180,18 +180,18 @@ function EditPaperModal({ paper, onClose, onSuccess }: { paper: ExamPaper; onClo
           <button onClick={onClose} className="rounded-lg p-1.5 text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"><X size={18} /></button>
         </div>
         <div className="space-y-4 mb-6">
-          <div><label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Subject</label><input value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
+          <div><label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Subject</label><input value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Course Code</label><input value={courseCode} onChange={(e) => setCourseCode(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
-            <div><label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Faculty</label><input value={faculty} onChange={(e) => setFaculty(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
+            <div><label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Course Code</label><input value={courseCode} onChange={(e) => setCourseCode(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
+            <div><label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Faculty</label><input value={faculty} onChange={(e) => setFaculty(e.target.value)} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Exam Type</label>
+            <label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Exam Type</label>
             <div className="flex flex-wrap gap-2">{uploadExamTypes.map((et) => (<button key={et} type="button" onClick={() => setExamType(et)} className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${examType === et ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bg-subtle)] text-[var(--fg-muted)]"}`}>{et}</button>))}</div>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Year</label><input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
-            <div><label className="mb-1 block text-xs font-semibold uppercase text-[var(--fg-muted)]">Semester</label><div className="flex h-[42px] overflow-hidden rounded-lg border border-[var(--border-default)]">{SEMESTERS.map((s) => (<button key={s} type="button" onClick={() => setSemester(s)} className={`flex-1 text-sm font-semibold ${semester === s ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bg-base)] text-[var(--fg-muted)]"}`}>{s}</button>))}</div></div>
+            <div><label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Year</label><input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm text-[var(--fg-default)] outline-none focus:border-[var(--accent)]" /></div>
+            <div><label className="mb-1 block text-xs font-semibold text-[var(--fg-muted)]">Semester</label><div className="flex h-[42px] overflow-hidden rounded-lg border border-[var(--border-default)]">{SEMESTERS.map((s) => (<button key={s} type="button" onClick={() => setSemester(s)} className={`flex-1 text-sm font-semibold ${semester === s ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bg-base)] text-[var(--fg-muted)]"}`}>{s}</button>))}</div></div>
           </div>
         </div>
         {error && <div className="mb-4 text-xs font-bold text-[var(--error)] bg-[var(--error-muted)] p-3 rounded-lg">{error}</div>}
@@ -290,7 +290,7 @@ function PaperActions({ paper, profile, onEdit, onReplace, onDelete, onRestore }
       {open && (
         <div className="absolute right-0 top-9 z-30 w-48 overflow-hidden rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] py-1 shadow-xl animate-scale-in">
           <div className="px-3 py-2 border-b border-[var(--border-default)] mb-1">
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Permissions</p>
+            <p className="text-xs font-bold text-[var(--fg-muted)]">Permissions</p>
             <p className="text-xs font-bold text-[var(--fg-default)] flex items-center gap-1 mt-0.5">{isAdmin ? <><Shield size={11} className="text-[var(--warning)]" /> Admin</> : isOwner ? "Owner" : "User"}</p>
           </div>
           <button onClick={copyLink} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"><Share2 size={14} /> Share Link</button>
@@ -344,7 +344,7 @@ function DetailPanel({ paper, profile, onClose, onDownload, onEdit, onReplace, o
 
           {/* Exam Type Badge */}
           <div className="flex items-center gap-3">
-            <span className={cn("rounded-lg px-3 py-1.5 text-xs font-bold uppercase tracking-wider",
+            <span className={cn("rounded-lg px-3 py-1.5 text-xs font-bold  ",
               paper.exam_type === "End Sem" ? "bg-[var(--error-muted)] text-[var(--error)] border border-[var(--error-border)]" :
               paper.exam_type === "Mid Sem" ? "bg-[var(--warning-muted)] text-[var(--warning)] border border-[var(--warning-border)]" :
               paper.exam_type === "Quiz" ? "bg-[var(--info-muted)] text-[var(--info)] border border-[var(--info-border)]" : "bg-[var(--mod-hub)]/12 text-[var(--mod-hub)] border border-[var(--mod-hub)]/25"
@@ -357,21 +357,21 @@ function DetailPanel({ paper, profile, onClose, onDownload, onEdit, onReplace, o
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-base)] overflow-hidden">
             <div className="grid grid-cols-2 divide-x divide-[var(--border-default)]">
               <div className="p-4 space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Course Code</p>
+                <p className="text-xs font-bold text-[var(--fg-muted)]">Course Code</p>
                 <p className="text-sm font-bold text-[var(--fg-default)]">{paper.course_code || "—"}</p>
               </div>
               <div className="p-4 space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Faculty</p>
+                <p className="text-xs font-bold text-[var(--fg-muted)]">Faculty</p>
                 <p className="text-sm font-bold text-[var(--fg-default)]">{paper.faculty || "—"}</p>
               </div>
             </div>
             <div className="grid grid-cols-2 divide-x divide-[var(--border-default)] border-t border-[var(--border-default)]">
               <div className="p-4 space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">File Size</p>
+                <p className="text-xs font-bold text-[var(--fg-muted)]">File Size</p>
                 <p className="text-sm font-bold text-[var(--fg-default)]">{formatBytes(paper.file_size) || "—"}</p>
               </div>
               <div className="p-4 space-y-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Downloads</p>
+                <p className="text-xs font-bold text-[var(--fg-muted)]">Downloads</p>
                 <p className="text-sm font-bold text-[var(--success)] flex items-center gap-1"><Download size={14} />{paper.download_count || 0}</p>
               </div>
             </div>
@@ -379,7 +379,7 @@ function DetailPanel({ paper, profile, onClose, onDownload, onEdit, onReplace, o
 
           {/* Ownership Section */}
           <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-base)] p-4 space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-2"><User size={14} /> Ownership</h3>
+            <h3 className="text-xs font-bold text-[var(--fg-muted)] flex items-center gap-2"><User size={14} /> Ownership</h3>
             <div className="space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-[var(--fg-muted)]">Uploaded by</span><span className="font-bold text-[var(--fg-default)]">{(paper as any).uploader_name || "Unknown"}</span></div>
               <div className="flex justify-between"><span className="text-[var(--fg-muted)]">Created</span><span className="font-bold text-[var(--fg-default)]">{shortDate(paper.created_at)}</span></div>
@@ -525,11 +525,11 @@ export default function ExamArchivePage() {
       {/* Page Header */}
       <div className="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border-default)] pb-6">
         <div>
-          <h1 className="text-3xl font-black tracking-tight text-[var(--fg-default)] flex items-center gap-3">
+          <h1 className="text-3xl font-bold tracking-tight text-[var(--fg-default)] flex items-center gap-3">
             <BookOpen className="text-[var(--accent)]" size={32} /> Digital Library
           </h1>
           <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-            {papers.length} papers · {papers.reduce((a, p) => a + (p.download_count || 0), 0).toLocaleString()} total downloads
+            {papers.length} papers, {papers.reduce((a, p) => a + (p.download_count || 0), 0).toLocaleString()} total downloads
           </p>
         </div>
         <button onClick={() => setShowUploadModal(true)}
@@ -614,7 +614,7 @@ export default function ExamArchivePage() {
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <div className="min-w-0 flex-1">
                         <h3 className="truncate text-sm font-bold text-[var(--fg-default)] group-hover:text-[var(--accent)] transition-colors" title={paper.subject}>{paper.subject}</h3>
-                        {paper.course_code && <p className="text-[11px] font-mono font-bold text-[var(--accent)] mt-0.5">{paper.course_code}</p>}
+                        {paper.course_code && <p className="text-xs font-bold text-[var(--accent)] mt-0.5">{paper.course_code}</p>}
                       </div>
                       <PaperActions paper={paper} profile={profile}
                         onEdit={() => setEditingPaper(paper)} onReplace={() => setReplacingPaper(paper)}
@@ -623,18 +623,18 @@ export default function ExamArchivePage() {
 
                     {/* Badge Row */}
                     <div className="flex items-center gap-1.5 mb-3 flex-wrap">
-                      <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider",
+                      <span className={cn("rounded px-1.5 py-0.5 text-xs font-bold  ",
                         paper.exam_type === "End Sem" ? "bg-[var(--error-muted)] text-[var(--error)]" :
                         paper.exam_type === "Mid Sem" ? "bg-[var(--warning-muted)] text-[var(--warning)]" :
                         paper.exam_type === "Quiz" ? "bg-[var(--info-muted)] text-[var(--info)]" : "bg-[var(--mod-hub)]/10 text-[var(--mod-hub)]"
                       )}>{paper.exam_type}</span>
-                      <span className="text-[11px] font-bold text-[var(--fg-muted)]">{paper.year}</span>
-                      <span className="text-[11px] text-[var(--fg-muted)]">{paper.semester}</span>
-                      {paper.status === "deleted" && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--error)]">DEL</span>}
+                      <span className="text-xs font-bold text-[var(--fg-muted)]">{paper.year}</span>
+                      <span className="text-xs text-[var(--fg-muted)]">{paper.semester}</span>
+                      {paper.status === "deleted" && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-xs font-bold text-[var(--error)]">DEL</span>}
                     </div>
 
                     {/* Metadata */}
-                    <div className="space-y-1.5 text-[11px] text-[var(--fg-muted)] bg-[var(--bg-base)] rounded-lg p-2.5 mb-3">
+                    <div className="space-y-1.5 text-xs text-[var(--fg-muted)] bg-[var(--bg-base)] rounded-lg p-2.5 mb-3">
                       {paper.faculty && <div className="flex items-center justify-between"><span>Faculty</span><span className="font-bold text-[var(--fg-default)] truncate ml-2">{paper.faculty}</span></div>}
                       <div className="flex items-center justify-between"><span>Uploaded by</span><span className="font-bold text-[var(--fg-default)] truncate ml-2">{(paper as any).uploader_name || "Unknown"}</span></div>
                       <div className="flex items-center justify-between"><span>Last Updated</span><span className="font-bold text-[var(--fg-default)]">{shortDate(paper.updated_at || paper.created_at)}</span></div>
@@ -643,13 +643,13 @@ export default function ExamArchivePage() {
 
                     {/* Footer */}
                     <div className="mt-auto flex items-center justify-between">
-                      <div className="flex items-center gap-3 text-[11px] font-bold text-[var(--fg-muted)]">
+                      <div className="flex items-center gap-3 text-xs font-bold text-[var(--fg-muted)]">
                         <span className="flex items-center gap-1"><Download size={10} className="text-[var(--success)]" />{paper.download_count || 0}</span>
                         <span>{formatBytes(paper.file_size)}</span>
                       </div>
                       <button onClick={(e) => { e.stopPropagation(); handleDownload(paper.id, paper.file_url, paper.download_count || 0); }}
                         disabled={paper.status === "deleted"}
-                        className="flex items-center gap-1 rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-all disabled:opacity-50">
+                        className="flex items-center gap-1 rounded-md bg-[var(--bg-subtle)] px-2 py-1 text-xs font-bold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] transition-all disabled:opacity-50">
                         <Download size={10} /> Get
                       </button>
                     </div>
@@ -670,18 +670,18 @@ export default function ExamArchivePage() {
           <aside className="flex flex-col gap-5">
             {/* Trending */}
             <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 shadow-sm">
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
                 <TrendingUp size={14} className="text-[var(--success)]" /> Trending This Week
               </h3>
               <div className="space-y-3">
                 {trendingPapers.map((paper, i) => (
                   <div key={`tr-${paper.id}`} className="group flex items-start gap-2.5 cursor-pointer" onClick={() => setSelectedPaper(paper)}>
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] text-[11px] font-bold text-[var(--fg-muted)]">{i + 1}</span>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[var(--bg-subtle)] text-xs font-bold text-[var(--fg-muted)]">{i + 1}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-bold text-[var(--fg-default)] group-hover:text-[var(--accent)] transition-colors">{paper.subject}</p>
-                      <p className="text-[11px] text-[var(--fg-muted)]">{paper.exam_type} · {paper.year}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">{paper.exam_type}, {paper.year}</p>
                     </div>
-                    <span className="flex items-center gap-1 text-[11px] font-bold text-[var(--success)] shrink-0"><Download size={10} />{paper.download_count || 0}</span>
+                    <span className="flex items-center gap-1 text-xs font-bold text-[var(--success)] shrink-0"><Download size={10} />{paper.download_count || 0}</span>
                   </div>
                 ))}
               </div>
@@ -689,7 +689,7 @@ export default function ExamArchivePage() {
 
             {/* Subject Stats */}
             <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 shadow-sm">
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
                 <Folder size={14} className="text-[var(--info)]" /> Subjects
               </h3>
               <div className="space-y-1.5">
@@ -698,8 +698,8 @@ export default function ExamArchivePage() {
                     className="group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]">
                     <span className="truncate text-xs font-medium text-[var(--fg-muted)] group-hover:text-[var(--fg-default)] pr-2">{sub}</span>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--fg-muted)]">{stats.count}</span>
-                      <span className="text-[11px] font-bold text-[var(--success)] flex items-center gap-0.5"><Download size={8} />{stats.downloads}</span>
+                      <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-xs font-bold text-[var(--fg-muted)]">{stats.count}</span>
+                      <span className="text-xs font-bold text-[var(--success)] flex items-center gap-0.5"><Download size={8} />{stats.downloads}</span>
                     </div>
                   </button>
                 ))}
@@ -709,7 +709,7 @@ export default function ExamArchivePage() {
 
             {/* Quick Subjects */}
             <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 shadow-sm">
-              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
                 <GraduationCap size={14} className="text-[var(--accent)]" /> Browse by Course
               </h3>
               <div className="flex flex-col gap-1">
@@ -717,7 +717,7 @@ export default function ExamArchivePage() {
                   <button key={sub.name} onClick={() => { setSearch(sub.name); setExamType("All"); }}
                     className="group flex items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-subtle)]">
                     <span className="truncate text-xs font-medium text-[var(--fg-muted)] group-hover:text-[var(--fg-default)]">{sub.name}</span>
-                    <span className="text-[11px] font-mono text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">{sub.code}</span>
+                    <span className="text-xs text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity">{sub.code}</span>
                   </button>
                 ))}
               </div>

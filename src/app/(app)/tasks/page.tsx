@@ -379,7 +379,7 @@ function Column({ column, count, children }: { column: (typeof COLUMNS)[number];
           <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: column.color }} />
           {column.label}
         </h2>
-        <span className="tabular rounded-full bg-[var(--bg-raised)] px-2 py-0.5 text-[0.6875rem] font-semibold text-[var(--fg-muted)] shadow-[var(--elev-sm)]">{count}</span>
+        <span className="tabular rounded-full bg-[var(--bg-raised)] px-2 py-0.5 text-xs font-semibold text-[var(--fg-muted)] shadow-[var(--elev-sm)]">{count}</span>
       </header>
       {children}
     </section>
@@ -461,7 +461,7 @@ function TaskCardBody({ task, handle, actions, lifted }: { task: TaskItem; handl
         <div className="flex min-w-0 items-center gap-2">
           <PriorityBadge priority={task.priority} />
           {task.dueDate ? (
-            <span className={cn("flex min-w-0 items-center gap-1 truncate text-[0.6875rem] font-medium", done ? "text-[var(--fg-faint)]" : toneClass[due.tone])}>
+            <span className={cn("flex min-w-0 items-center gap-1 truncate text-xs font-medium", done ? "text-[var(--fg-faint)]" : toneClass[due.tone])}>
               <CalendarDays size={12} className="shrink-0" />
               <span className="truncate">{done ? new Date(task.dueDate).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : due.label}</span>
             </span>

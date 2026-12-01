@@ -108,7 +108,7 @@ export default function UsersSection({ profiles, setProfiles, logAdminAction, pr
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="bg-[var(--bg-subtle)]">
-              <tr className="border-b border-[var(--border-default)] text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+              <tr className="border-b border-[var(--border-default)] text-xs font-bold text-[var(--fg-muted)]">
                 <th className="px-5 py-4">User</th>
                 <th className="px-5 py-4">Programme</th>
                 <th className="px-5 py-4">Role</th>
@@ -135,17 +135,17 @@ export default function UsersSection({ profiles, setProfiles, logAdminAction, pr
                   </td>
                   <td className="px-5 py-4">
                     {user.role === "admin" ? (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--warning-muted)] px-2 py-1 text-[11px] font-bold uppercase text-[var(--warning)]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--warning-muted)] px-2 py-1 text-xs font-bold text-[var(--warning)]">
                         <Shield size={12} /> Admin
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--tint-2)] px-2 py-1 text-[11px] font-bold uppercase text-[var(--fg-muted)]">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[var(--tint-2)] px-2 py-1 text-xs font-bold text-[var(--fg-muted)]">
                         Student
                       </span>
                     )}
                   </td>
                   <td className="px-5 py-4">
-                    <span className={`inline-flex rounded-md px-2 py-1 text-[11px] font-bold uppercase ${
+                    <span className={`inline-flex rounded-md px-2 py-1 text-xs font-bold  ${
                       user.status === "active" ? "bg-[var(--success-muted)] text-[var(--success)]" : "bg-[var(--error-muted)] text-[var(--error)]"
                     }`}>
                       {user.status}
@@ -161,7 +161,7 @@ export default function UsersSection({ profiles, setProfiles, logAdminAction, pr
 
                     {activeMenuId === user.id && (
                       <div className="absolute right-6 top-10 z-10 w-48 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] p-1 shadow-xl">
-                        <div className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Actions</div>
+                        <div className="px-3 py-2 text-xs font-bold text-[var(--fg-muted)]">Actions</div>
                         
                         {user.id !== currentAdmin.id && (
                           <>

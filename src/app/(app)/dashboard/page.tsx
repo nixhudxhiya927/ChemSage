@@ -2,19 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, FolderOpen, ListChecks, MapPin, MessageSquare, Plus, Upload,
-  type LucideIcon,
-} from "lucide-react";
-import { navItems } from "@/components/navItems";
+import { Plus, Upload } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { Badge, PriorityBadge } from "@/components/ui/Badge";
 import { ButtonLink } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
 import { LockedScreen, Skeleton } from "@/components/ui/Feedback";
 import { createClientComponentClient } from "@/lib/supabase";
 import type { ScheduleEntry } from "@/lib/types";
-import { cn, describeDue, formatBadge, formatTime, minutesOf, timeAgo } from "@/lib/utils";
+import { cn, describeDue, formatTime, minutesOf, timeAgo } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 
 const supabase = createClientComponentClient();
@@ -46,8 +40,6 @@ interface MessageRow {
   sender?: { name: string } | null;
   room?: { name: string } | null;
 }
-
-const toneClass = { error: "text-[var(--error)]", warning: "text-[var(--warning)]", neutral: "text-[var(--fg-muted)]" } as const;
 
 export default function DashboardPage() {
   const { profile } = useAuth();
@@ -81,7 +73,7 @@ export default function DashboardPage() {
         supabase.from("resources")
           .select("id, title, category, created_at, uploaded_by, uploader:profiles!uploaded_by(name)")
           .order("created_at", { ascending: false })
-          .limit(5),
+          .limit(4),
         supabase.from("messages")
           .select("id, content, created_at, sender_id, room_id, is_anon, sender:profiles!sender_id(name), room:rooms!room_id(name)")
           .order("created_at", { ascending: false })
@@ -94,7 +86,7 @@ export default function DashboardPage() {
       setMessages(
         (Array.isArray(msgRes.data) ? (msgRes.data as unknown as MessageRow[]) : [])
           .filter((message) => !message.room?.name?.startsWith("DM_"))
-          .slice(0, 4),
+          .slice(0, 3),
       );
       setTasks(
         (Array.isArray(tasksRes.data) ? tasksRes.data : []).map((row) => ({
@@ -119,7 +111,7 @@ export default function DashboardPage() {
     [schedule, today],
   );
 
-  /** The class in progress or coming up next; looks ahead through the week if today is done. */
+  // The class in progress or coming up next; looks ahead through the week if today is done
   const nextClass = (() => {
     const current = todaysClasses.find((entry) => minutesOf(entry.end_time) > nowMinutes);
     if (current) return { entry: current, day: "Today" };
@@ -145,42 +137,27 @@ export default function DashboardPage() {
     [openTasks],
   );
   const nextDeadline = deadlines.find((task) => task.dueDate) ?? null;
-  const completed = tasks.length - openTasks.length;
-  const highPriority = openTasks.filter((task) => task.priority === "High").length;
-  const dueThisWeek = openTasks.filter((task) => {
-    if (!task.dueDate) return false;
-    const days = (new Date(task.dueDate).getTime() - now.getTime()) / 86_400_000;
-    return days <= 7;
-  }).length;
 
-  if (!profile) return <DashboardSkeleton />;
+  if (!profile || loading) return <DashboardSkeleton />;
   if (profile.status !== "active") return <LockedScreen title="Dashboard locked" description="Only active users can access the workspace." />;
-  if (loading) return <DashboardSkeleton />;
 
   const firstName = profile.name.split(" ")[0] || "there";
   const hour = now.getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const classesLeft = todaysClasses.filter((entry) => minutesOf(entry.end_time) > nowMinutes).length;
 
   return (
-    <div className="flex flex-col gap-6 pb-4">
+    <div className="pb-8">
       {/* ─── Greeting ───────────────────────────────────────────────────── */}
-      <header className="flex animate-slide-up flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <p className="text-overline mb-2 flex items-center gap-2 text-[var(--fg-faint)]">
-            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-[var(--mod-dashboard)]" />
+      <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div>
+          <p className="text-[0.9375rem] text-[var(--fg-muted)]">
             {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
           </p>
-          <h1 className="font-display text-[clamp(1.875rem,4vw,2.5rem)] font-bold leading-[1.05] tracking-tight">
-            {greeting}, {firstName}.
+          <h1 className="font-display mt-2 text-[clamp(2.125rem,5vw,3.25rem)] font-bold leading-[1.02]">
+            {greeting}, {firstName}
           </h1>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-[var(--fg-muted)]">
-            <span className="text-mono font-medium text-[var(--fg-default)]">{profile.roll_no}</span>
-            <span aria-hidden="true" className="text-[var(--fg-faint)]">/</span>
-            <span>{formatBadge(profile.programme, profile.batch_year)} Chemistry</span>
-          </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 gap-3">
           <ButtonLink href="/tasks" variant="secondary">
             <Plus size={16} /> Add task
           </ButtonLink>
@@ -190,217 +167,145 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      {/* ─── Focus: the two things that matter right now ─────────────────── */}
-      <section aria-label="Up next" className="grid gap-4 md:grid-cols-2">
-        <Card band="var(--mod-schedule)" padding="spacious" className="flex flex-col">
-          <p className="text-overline mb-4 flex items-center gap-2" style={{ color: "var(--mod-schedule)" }}>
-            <CalendarDays size={13} /> Next class
-          </p>
+      {/* ─── Up next: the one thing on the page that is set large ───────── */}
+      <section aria-label="Up next" className="mt-12 grid overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-default)] md:grid-cols-2">
+        <div className="p-7 md:p-9">
+          <p className="text-sm text-[var(--fg-muted)]">Next class</p>
           {nextClass ? (
             <>
-              <h2 className="font-display text-[1.625rem] font-semibold leading-tight">{nextClass.entry.subject}</h2>
-              <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.8125rem] text-[var(--fg-muted)]">
-                <span className="text-mono flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--fg-default)]">
-                  <Clock size={14} className="text-[var(--fg-faint)]" />
-                  {formatTime(nextClass.entry.start_time)} – {formatTime(nextClass.entry.end_time)}
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <MapPin size={14} className="text-[var(--fg-faint)]" />
-                  {nextClass.entry.room_no}
-                </span>
+              <p className="font-display mt-5 text-[clamp(1.5rem,2.6vw,2rem)] font-semibold leading-tight">{nextClass.entry.subject}</p>
+              <p className="mt-3 text-[0.9375rem] text-[var(--fg-muted)]">
+                {nextClass.day === "Today" ? "" : `${nextClass.day}, `}
+                {formatTime(nextClass.entry.start_time)} to {formatTime(nextClass.entry.end_time)} in {nextClass.entry.room_no}
               </p>
-              <div className="mt-auto flex items-center gap-2 pt-5">
+              <p className="mt-6 text-sm font-medium">
                 <ClassStatus entry={nextClass.entry} day={nextClass.day} nowMinutes={nowMinutes} />
-                <Badge variant="neutral">{nextClass.entry.type}</Badge>
-              </div>
+              </p>
             </>
           ) : (
-            <FocusEmpty text="Your timetable is empty." href="/schedule" action="Add your classes" />
+            <EmptyLine text="Your timetable is empty." href="/schedule" action="Add your classes" />
           )}
-        </Card>
+        </div>
 
-        <Card band="var(--mod-tasks)" padding="spacious" className="flex flex-col">
-          <p className="text-overline mb-4 flex items-center gap-2" style={{ color: "var(--mod-tasks)" }}>
-            <ListChecks size={13} /> Next deadline
-          </p>
+        <div className="border-t border-[var(--border-default)] p-7 md:border-l md:border-t-0 md:p-9">
+          <p className="text-sm text-[var(--fg-muted)]">Next deadline</p>
           {nextDeadline ? (
             <>
-              <h2 className="font-display text-[1.625rem] font-semibold leading-tight">{nextDeadline.title}</h2>
-              <p className={cn("mt-3 text-[0.8125rem] font-semibold", toneClass[describeDue(nextDeadline.dueDate).tone])}>
+              <p className="font-display mt-5 text-[clamp(1.5rem,2.6vw,2rem)] font-semibold leading-tight">{nextDeadline.title}</p>
+              <p className={cn("mt-3 text-[0.9375rem]", describeDue(nextDeadline.dueDate).tone === "error" ? "font-medium text-[var(--error)]" : "text-[var(--fg-muted)]")}>
                 {describeDue(nextDeadline.dueDate).label}
               </p>
-              <div className="mt-auto flex items-center justify-between gap-2 pt-5">
-                <div className="flex items-center gap-2">
-                  <PriorityBadge priority={nextDeadline.priority} />
-                  <Badge variant="neutral">{nextDeadline.status}</Badge>
-                </div>
-                <PanelLink href="/tasks">Open board</PanelLink>
-              </div>
+              <p className="mt-6 text-sm">
+                <Link href="/tasks" className="font-medium underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-[var(--fg-default)]">
+                  Open the task board
+                </Link>
+              </p>
             </>
           ) : (
-            <FocusEmpty
+            <EmptyLine
               text={openTasks.length ? "None of your open tasks has a due date." : "Nothing due. Enjoy it while it lasts."}
               href="/tasks"
               action="Add a task"
             />
           )}
-        </Card>
+        </div>
       </section>
 
-      {/* ─── Numbers ────────────────────────────────────────────────────── */}
-      <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Classes today" value={todaysClasses.length} note={todaysClasses.length ? `${classesLeft} still to go` : "A free day"} />
-        <Stat label="Open tasks" value={openTasks.length} note={highPriority ? `${highPriority} high priority` : "None urgent"} tone={highPriority ? "error" : undefined} />
-        <Stat label="Due within 7 days" value={dueThisWeek} note={dueThisWeek ? "Including overdue" : "Clear week"} />
-        <Card padding="compact">
-          <p className="text-overline mb-2 text-[var(--fg-faint)]">Completed</p>
-          <p className="font-display text-[2rem] font-semibold leading-none tabular">
-            {completed}
-            <span className="text-lg font-medium text-[var(--fg-faint)]"> / {tasks.length}</span>
-          </p>
-          <div
-            role="progressbar"
-            aria-label="Tasks completed"
-            aria-valuemin={0}
-            aria-valuemax={tasks.length}
-            aria-valuenow={completed}
-            className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--tint-3)]"
-          >
-            <div className="h-full rounded-full bg-[var(--success)] transition-[width] duration-500" style={{ width: `${tasks.length ? (completed / tasks.length) * 100 : 0}%` }} />
-          </div>
-        </Card>
-      </section>
-
-      {/* ─── Panels ─────────────────────────────────────────────────────── */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel icon={CalendarDays} color="var(--mod-schedule)" title={`Today · ${today}`} href="/schedule" linkLabel="Planner">
+      {/* ─── Lists ──────────────────────────────────────────────────────── */}
+      <div className="mt-16 grid gap-x-16 gap-y-14 lg:grid-cols-2">
+        <Section title="Today" href="/schedule" link="Planner">
           {todaysClasses.length === 0 ? (
-            <PanelEmpty icon={CheckCircle2} text="No classes today." />
+            <Quiet>No classes today.</Quiet>
           ) : (
-            <ol>
-              {todaysClasses.map((entry, index) => {
+            <ul>
+              {todaysClasses.map((entry) => {
                 const start = minutesOf(entry.start_time);
                 const end = minutesOf(entry.end_time);
                 const state = nowMinutes >= end ? "done" : nowMinutes >= start ? "now" : "upcoming";
                 return (
-                  <li key={entry.id} className="flex gap-3">
-                    <span className={cn("text-mono w-[4.25rem] shrink-0 pt-2.5 text-right text-[0.6875rem]", state === "done" ? "text-[var(--fg-faint)]" : "font-medium text-[var(--fg-default)]")}>
-                      {formatTime(entry.start_time)}
+                  <Row key={entry.id} muted={state === "done"}>
+                    <span className="w-20 shrink-0 tabular text-[var(--fg-muted)]">{formatTime(entry.start_time)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{entry.subject}</span>
+                      <span className="block truncate text-sm text-[var(--fg-muted)]">
+                        {entry.type} in {entry.room_no}
+                      </span>
                     </span>
-                    <span className="relative flex w-3 shrink-0 justify-center">
-                      <span aria-hidden="true" className={cn("absolute w-px bg-[var(--border-default)]", index === 0 ? "top-3.5" : "top-0", index === todaysClasses.length - 1 ? "h-3.5" : "bottom-0")} />
-                      <span
-                        aria-hidden="true"
-                        className={cn("relative mt-3 h-2.5 w-2.5 rounded-full ring-[3px] ring-[var(--bg-raised)]", state === "done" && "opacity-40")}
-                        style={{ background: state === "now" ? "var(--highlight)" : "var(--mod-schedule)" }}
-                      />
-                    </span>
-                    <div className={cn("min-w-0 flex-1 border-b border-[var(--border-subtle)] py-2", index === todaysClasses.length - 1 && "border-b-0", state === "done" && "opacity-55")}>
-                      <p className="flex items-center gap-2 text-[0.8125rem] font-semibold leading-snug">
-                        <span className="truncate">{entry.subject}</span>
-                        {state === "now" ? <Badge variant="warning">Now</Badge> : null}
-                      </p>
-                      <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-                        {entry.type} · {entry.room_no}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </Panel>
-
-        <Panel icon={ListChecks} color="var(--mod-tasks)" title="Deadlines" href="/tasks" linkLabel="Task board" count={openTasks.length}>
-          {deadlines.length === 0 ? (
-            <PanelEmpty icon={CheckCircle2} text="Every task is done." />
-          ) : (
-            <ul className="divide-y divide-[var(--border-subtle)]">
-              {deadlines.slice(0, 5).map((task) => {
-                const due = describeDue(task.dueDate);
-                return (
-                  <li key={task.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <span
-                      aria-hidden="true"
-                      className="h-8 w-1 shrink-0 rounded-full"
-                      style={{ background: task.priority === "High" ? "var(--error)" : task.priority === "Medium" ? "var(--warning)" : "var(--border-strong)" }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.8125rem] font-semibold">{task.title}</p>
-                      <p className={cn("mt-0.5 text-xs font-medium", toneClass[due.tone])}>{due.label}</p>
-                    </div>
-                    <PriorityBadge priority={task.priority} />
-                  </li>
+                    {state === "now" ? <span className="shrink-0 rounded-full bg-[var(--fg-default)] px-2.5 py-0.5 text-xs font-medium text-[var(--bg-base)]">Now</span> : null}
+                  </Row>
                 );
               })}
             </ul>
           )}
-        </Panel>
+        </Section>
 
-        <Panel icon={FolderOpen} color="var(--mod-vault)" title="New in the Vault" href="/vault" linkLabel="Browse">
-          {resources.length === 0 ? (
-            <PanelEmpty icon={FolderOpen} text="Nothing uploaded yet. Be the first." />
+        <Section title="Deadlines" href="/tasks" link="Task board">
+          {deadlines.length === 0 ? (
+            <Quiet>Every task is done.</Quiet>
           ) : (
-            <ul className="divide-y divide-[var(--border-subtle)]">
+            <ul>
+              {deadlines.slice(0, 4).map((task) => {
+                const due = describeDue(task.dueDate);
+                return (
+                  <Row key={task.id}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{task.title}</span>
+                      <span className={cn("block text-sm", due.tone === "error" ? "text-[var(--error)]" : "text-[var(--fg-muted)]")}>{due.label}</span>
+                    </span>
+                    {task.priority === "High" ? <span className="shrink-0 text-sm font-medium">High priority</span> : null}
+                  </Row>
+                );
+              })}
+            </ul>
+          )}
+        </Section>
+
+        <Section title="New in the Vault" href="/vault" link="Vault">
+          {resources.length === 0 ? (
+            <Quiet>Nothing uploaded yet.</Quiet>
+          ) : (
+            <ul>
               {resources.map((resource) => (
-                <li key={resource.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--mod-vault)]/10 text-[var(--mod-vault)]">
-                    <FileText size={15} />
+                <Row key={resource.id}>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{resource.title}</span>
+                    <span className="block truncate text-sm text-[var(--fg-muted)]">
+                      {resource.category}, from {resource.uploader?.name || "a classmate"}
+                    </span>
                   </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[0.8125rem] font-semibold">{resource.title}</p>
-                    <p className="mt-0.5 truncate text-xs text-[var(--fg-muted)]">
-                      {resource.uploader?.name || "A classmate"} · {timeAgo(resource.created_at)}
-                    </p>
-                  </div>
-                  <Badge variant="neutral">{resource.category}</Badge>
-                </li>
+                  <span className="shrink-0 text-sm text-[var(--fg-faint)]">{timeAgo(resource.created_at)}</span>
+                </Row>
               ))}
             </ul>
           )}
-        </Panel>
+        </Section>
 
-        <Panel icon={MessageSquare} color="var(--mod-groups)" title="In your circles" href="/groups" linkLabel="Circles">
+        <Section title="In your circles" href="/groups" link="Circles">
           {messages.length === 0 ? (
-            <PanelEmpty icon={MessageSquare} text="No conversations yet." />
+            <Quiet>No conversations yet.</Quiet>
           ) : (
-            <ul className="space-y-3.5">
+            <ul>
               {messages.map((message) => {
                 const author = message.is_anon ? "Anonymous" : message.sender?.name || "A classmate";
                 return (
-                  <li key={message.id} className="flex gap-3">
-                    <Avatar name={author} size={30} />
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-baseline gap-2 text-xs">
-                        <span className="truncate font-semibold text-[var(--fg-default)]">{author}</span>
-                        <span className="shrink-0 text-[var(--fg-faint)]">in {message.room?.name || "Global Hub"}</span>
-                        <span className="ml-auto shrink-0 text-[var(--fg-faint)]">{timeAgo(message.created_at)}</span>
-                      </p>
-                      <p className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-[var(--fg-muted)]">{message.content}</p>
-                    </div>
-                  </li>
+                  <Row key={message.id} align="start">
+                    <Avatar name={author} size={32} className="mt-0.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-sm font-medium">
+                          {author} <span className="font-normal text-[var(--fg-muted)]">in {message.room?.name || "Global Hub"}</span>
+                        </span>
+                        <span className="shrink-0 text-sm text-[var(--fg-faint)]">{timeAgo(message.created_at)}</span>
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-[0.9375rem] leading-snug text-[var(--fg-muted)]">{message.content}</span>
+                    </span>
+                  </Row>
                 );
               })}
             </ul>
           )}
-        </Panel>
+        </Section>
       </div>
-
-      {/* ─── Shelf: every module, one tap away ──────────────────────────── */}
-      <nav aria-label="Modules" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {navItems.filter((item) => item.key !== "dashboard").map((item) => (
-          <Link
-            key={item.key}
-            href={item.href}
-            className="group relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 pt-5 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:shadow-[var(--elev-md)]"
-          >
-            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.color }} />
-            <item.icon size={18} style={{ color: item.color }} />
-            <p className="mt-3 text-[0.8125rem] font-semibold leading-tight">{item.name}</p>
-            <ArrowRight size={14} className="absolute right-3 top-4 text-[var(--fg-faint)] opacity-0 transition-opacity group-hover:opacity-100" />
-          </Link>
-        ))}
-      </nav>
     </div>
   );
 }
@@ -408,86 +313,65 @@ export default function DashboardPage() {
 /* ─── Pieces ─────────────────────────────────────────────────────────────── */
 
 function ClassStatus({ entry, day, nowMinutes }: { entry: ScheduleEntry; day: string; nowMinutes: number }) {
-  if (day !== "Today") return <Badge variant="info">{day}</Badge>;
+  if (day !== "Today") return <>{entry.type}</>;
   const start = minutesOf(entry.start_time);
-  if (nowMinutes >= start) return <Badge variant="warning">Happening now</Badge>;
+  if (nowMinutes >= start) return <>Happening now</>;
   const wait = start - nowMinutes;
-  const text = wait < 60 ? `In ${wait} min` : `In ${Math.floor(wait / 60)} h${wait % 60 ? ` ${wait % 60} min` : ""}`;
-  return <Badge variant="info">{text}</Badge>;
+  if (wait < 60) return <>Starts in {wait} minutes</>;
+  const hours = Math.floor(wait / 60);
+  return <>Starts in {hours} {hours === 1 ? "hour" : "hours"}{wait % 60 ? ` ${wait % 60} min` : ""}</>;
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: number; note: string; tone?: "error" }) {
+function Section({ title, href, link, children }: { title: string; href: string; link: string; children: React.ReactNode }) {
   return (
-    <Card padding="compact">
-      <p className="text-overline mb-2 text-[var(--fg-faint)]">{label}</p>
-      <p className="font-display text-[2rem] font-semibold leading-none tabular">{value}</p>
-      <p className={cn("mt-2 text-xs font-medium", tone === "error" ? "text-[var(--error)]" : "text-[var(--fg-muted)]")}>{note}</p>
-    </Card>
-  );
-}
-
-function PanelLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className="group inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]">
-      {children}
-      <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-    </Link>
-  );
-}
-
-function Panel({
-  icon: Icon, color, title, href, linkLabel, count, children,
-}: {
-  icon: LucideIcon; color: string; title: string; href: string; linkLabel: string; count?: number; children: React.ReactNode;
-}) {
-  return (
-    <Card padding="none" className="flex flex-col">
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
-        <h2 className="flex min-w-0 items-center gap-2.5 text-[0.8125rem] font-semibold">
-          <Icon size={16} className="shrink-0" style={{ color }} />
-          <span className="truncate">{title}</span>
-          {count ? <span className="tabular rounded-full bg-[var(--bg-subtle)] px-1.5 text-[0.6875rem] font-semibold text-[var(--fg-muted)]">{count}</span> : null}
-        </h2>
-        <PanelLink href={href}>{linkLabel}</PanelLink>
+    <section aria-label={title}>
+      <div className="mb-3 flex items-baseline justify-between gap-4 border-b border-[var(--fg-default)] pb-3">
+        <h2 className="font-display text-xl font-semibold">{title}</h2>
+        <Link href={href} className="text-sm text-[var(--fg-muted)] underline-offset-4 transition-colors hover:text-[var(--fg-default)] hover:underline">
+          {link}
+        </Link>
       </div>
-      <div className="flex-1 p-5">{children}</div>
-    </Card>
+      {children}
+    </section>
   );
 }
 
-function PanelEmpty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+function Row({ children, muted, align = "center" }: { children: React.ReactNode; muted?: boolean; align?: "center" | "start" }) {
   return (
-    <div className="flex h-full min-h-[7rem] flex-col items-center justify-center gap-2 text-center text-[0.8125rem] text-[var(--fg-muted)]">
-      <Icon size={20} className="text-[var(--fg-faint)]" />
-      {text}
-    </div>
+    <li
+      className={cn(
+        "flex gap-4 border-b border-[var(--border-subtle)] py-4 text-[0.9375rem] last:border-b-0",
+        align === "center" ? "items-center" : "items-start",
+        muted && "opacity-45",
+      )}
+    >
+      {children}
+    </li>
   );
 }
 
-function FocusEmpty({ text, href, action }: { text: string; href: string; action: string }) {
+function Quiet({ children }: { children: React.ReactNode }) {
+  return <p className="py-6 text-[0.9375rem] text-[var(--fg-muted)]">{children}</p>;
+}
+
+function EmptyLine({ text, href, action }: { text: string; href: string; action: string }) {
   return (
-    <div className="flex flex-1 flex-col justify-between gap-5">
+    <div className="mt-5">
       <p className="text-[0.9375rem] text-[var(--fg-muted)]">{text}</p>
-      <PanelLink href={href}>{action}</PanelLink>
+      <Link href={href} className="mt-4 inline-block text-sm font-medium underline decoration-[var(--border-strong)] underline-offset-4 hover:decoration-[var(--fg-default)]">
+        {action}
+      </Link>
     </div>
   );
 }
 
 function DashboardSkeleton() {
   return (
-    <div className="flex flex-col gap-6" role="status" aria-label="Loading dashboard">
-      <div>
-        <Skeleton className="mb-3 h-3 w-40" />
-        <Skeleton className="h-9 w-72 max-w-full" />
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Skeleton className="h-44" />
-        <Skeleton className="h-44" />
-      </div>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-24" />)}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+    <div role="status" aria-label="Loading dashboard">
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="mt-3 h-11 w-80 max-w-full" />
+      <Skeleton className="mt-12 h-56 rounded-[var(--radius-xl)]" />
+      <div className="mt-16 grid gap-16 lg:grid-cols-2">
         <Skeleton className="h-56" />
         <Skeleton className="h-56" />
       </div>

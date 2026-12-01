@@ -157,7 +157,7 @@ export default function SystemSection({ resources, papers, auditLogs }: SystemPr
                       <AlertTriangle size={14} className="text-[var(--mod-archive)]" />
                       <span className="font-bold text-[var(--fg-default)] text-sm">{orphan.email}</span>
                     </div>
-                    <div className="text-xs text-[var(--fg-muted)] font-mono mt-1">ID: {orphan.id}</div>
+                    <div className="text-xs text-[var(--fg-muted)] mt-1">ID: {orphan.id}</div>
                     <div className="text-xs text-[var(--fg-muted)] mt-1">
                       Meta: {orphan.raw_user_meta_data?.name} ({orphan.raw_user_meta_data?.rollNo})
                     </div>
@@ -194,7 +194,7 @@ export default function SystemSection({ resources, papers, auditLogs }: SystemPr
             <div className="max-h-[500px] overflow-y-auto">
               <table className="w-full text-left text-sm">
                 <thead className="sticky top-0 bg-[var(--bg-subtle)] shadow-sm">
-                  <tr className="border-b border-[var(--border-default)] text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                  <tr className="border-b border-[var(--border-default)] text-xs font-bold text-[var(--fg-muted)]">
                     <th className="px-5 py-3">Timestamp</th>
                     <th className="px-5 py-3">Admin</th>
                     <th className="px-5 py-3">Action</th>
@@ -210,18 +210,18 @@ export default function SystemSection({ resources, papers, auditLogs }: SystemPr
                       </td>
                       <td className="px-5 py-3">
                         <span className="font-bold text-[var(--fg-default)]">{log.admin?.name || "System"}</span>
-                        <span className="block text-[11px] text-[var(--fg-muted)] font-mono mt-0.5">{log.admin_id?.slice(0, 8) || "auto"}...</span>
+                        <span className="block text-xs text-[var(--fg-muted)] mt-0.5">{log.admin_id?.slice(0, 8) || "auto"}...</span>
                       </td>
                       <td className="px-5 py-3">
-                        <span className="rounded bg-[var(--bg-base)] border border-[var(--border-default)] px-2 py-1 text-[11px] font-mono font-bold text-[var(--accent)]">
+                        <span className="rounded bg-[var(--bg-base)] border border-[var(--border-default)] px-2 py-1 text-xs font-bold text-[var(--accent)]">
                           {log.action_type}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)] uppercase tracking-wider">
+                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)]">
                         {log.target_type}
                       </td>
                       <td className="px-5 py-3">
-                        <pre className="text-[11px] text-[var(--fg-muted)] bg-[var(--bg-base)] p-2 rounded border border-[var(--border-default)] max-w-xs overflow-x-auto">
+                        <pre className="text-xs text-[var(--fg-muted)] bg-[var(--bg-base)] p-2 rounded border border-[var(--border-default)] max-w-xs overflow-x-auto">
                           {log.details ? JSON.stringify(log.details, null, 2) : "{}"}
                         </pre>
                       </td>

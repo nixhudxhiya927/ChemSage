@@ -170,7 +170,7 @@ export default function GlobalHubPage() {
         </div>
         <span
           className={cn(
-            "text-overline flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[0.625rem]",
+            "text-overline flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-xs",
             syncing ? "border-[var(--warning-border)] text-[var(--warning)]" : "border-[var(--success-border)] text-[var(--success)]",
           )}
         >
@@ -222,7 +222,7 @@ export default function GlobalHubPage() {
                       )}
                     >
                       <MessageDisplay content={message.content} />
-                      <p className={cn("mt-1 text-right text-[0.6875rem] tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
+                      <p className={cn("mt-1 text-right text-xs tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
                         <time dateTime={message.created_at}>{clockTime(message.created_at)}</time>
                       </p>
                     </div>

@@ -146,7 +146,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             aria-activedescendant={results[cursor] ? `command-${results[cursor].id}` : undefined}
             className="h-12 w-full bg-transparent text-sm text-[var(--fg-default)] outline-none placeholder:text-[var(--fg-faint)]"
           />
-          <kbd className="text-mono shrink-0 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-1.5 py-0.5 text-[0.625rem] text-[var(--fg-faint)]">Esc</kbd>
+          <kbd className="text-mono shrink-0 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-1.5 py-0.5 text-xs text-[var(--fg-faint)]">Esc</kbd>
         </div>
 
         <ul ref={listRef} id="command-palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-2">
@@ -170,7 +170,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 >
                   <command.icon size={16} className="shrink-0" style={command.color ? { color: command.color } : undefined} />
                   <span className="min-w-0 flex-1 truncate">{command.label}</span>
-                  <span className="text-overline shrink-0 text-[0.625rem] text-[var(--fg-faint)]">{command.hint}</span>
+                  <span className="text-overline shrink-0 text-xs text-[var(--fg-faint)]">{command.hint}</span>
                   {index === cursor ? <CornerDownLeft size={13} className="shrink-0 text-[var(--fg-faint)]" /> : <span className="w-[13px] shrink-0" />}
                 </button>
               </li>

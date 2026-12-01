@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Clock, ShieldX } from "lucide-react";
+import { Clock, ShieldX } from "lucide-react";
 import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
@@ -119,7 +119,6 @@ export default function LoginPage() {
   return (
     <div className="animate-fade-in">
       <AuthHeading
-        eyebrow="Student sign-in"
         title="Welcome back"
         description="Sign in to your notes, timetable, past papers and study circles."
       />
@@ -162,13 +161,12 @@ export default function LoginPage() {
 
         <Button type="submit" size="lg" block loading={loading} disabled={!email.trim() || !password}>
           {loading ? "Signing in…" : "Sign in"}
-          {!loading && <ArrowRight size={16} />}
         </Button>
       </form>
 
       <div className="my-6 flex items-center gap-3">
         <span className="h-px flex-1 bg-[var(--border-default)]" />
-        <span className="text-overline text-[0.625rem] text-[var(--fg-faint)]">New to ChemSAGE?</span>
+        <span className="text-overline text-xs text-[var(--fg-faint)]">New to ChemSAGE?</span>
         <span className="h-px flex-1 bg-[var(--border-default)]" />
       </div>
 

@@ -112,7 +112,7 @@ export function NotificationBell() {
       >
         <Bell size={18} />
         {unreadCount > 0 ? (
-          <span className="tabular absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-[0.625rem] font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
+          <span className="tabular absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-xs font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         ) : null}

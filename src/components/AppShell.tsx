@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FlaskConical, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -43,7 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Top bar */}
-          <header className="z-40 flex h-[var(--topbar-h)] shrink-0 items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-base)] px-3 md:px-[var(--page-pad)]">
+          <header className="z-40 flex h-[var(--topbar-h)] shrink-0 items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-base)] px-4 md:px-[var(--page-pad)]">
             <Link href="/dashboard" className="mr-auto flex items-center gap-2 md:hidden" aria-label="ChemSAGE dashboard">
               <LogoMark size={24} />
               <Wordmark className="text-[1.0625rem]" />
@@ -52,19 +52,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="mr-auto hidden h-9 w-full max-w-xs items-center gap-2.5 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-raised)] px-3 text-left text-[0.8125rem] text-[var(--fg-faint)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-muted)] md:flex"
+              className="mr-auto hidden h-10 w-full max-w-sm items-center gap-3 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] px-3.5 text-left text-sm text-[var(--fg-faint)] transition-colors hover:text-[var(--fg-muted)] md:flex"
             >
               <Search size={15} className="shrink-0" />
-              <span className="flex-1 truncate">Jump to…</span>
-              <kbd className="text-mono rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--bg-base)] px-1.5 py-px text-[0.625rem]">Ctrl K</kbd>
+              <span className="flex-1 truncate">Search pages and actions</span>
+              <kbd className="text-xs text-[var(--fg-faint)]">Ctrl K</kbd>
             </button>
 
             {isDemoMode ? (
               <span
                 title="No Supabase project is configured, so you are browsing sample data. Changes disappear on reload."
-                className="hidden items-center gap-1.5 rounded-[var(--radius-full)] border border-[var(--warning-border)] bg-[var(--warning-muted)] px-2.5 py-1 text-[0.6875rem] font-semibold text-[var(--warning)] sm:inline-flex"
+                className="mr-2 hidden items-center rounded-full border border-[var(--border-strong)] px-3 py-1 text-[0.8125rem] text-[var(--fg-muted)] sm:inline-flex"
               >
-                <FlaskConical size={12} />
                 Demo data
               </span>
             ) : null}

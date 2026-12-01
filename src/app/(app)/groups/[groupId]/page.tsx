@@ -250,7 +250,7 @@ export default function GroupChatPage() {
         <div className="flex-1 overflow-y-auto py-4 px-2 space-y-6">
           {/* Text Channels */}
           <div>
-            <h3 className="px-2 mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Text Channels</h3>
+            <h3 className="px-2 mb-2 text-xs font-bold text-[var(--fg-muted)]">Text Channels</h3>
             <div className="space-y-0.5">
               <button 
                 onClick={() => setActiveChannel("general")}
@@ -269,7 +269,7 @@ export default function GroupChatPage() {
 
           {/* Quick Links */}
           <div>
-            <h3 className="px-2 mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">Quick Links</h3>
+            <h3 className="px-2 mb-2 text-xs font-bold text-[var(--fg-muted)]">Quick Links</h3>
             <div className="space-y-0.5">
               <Link href="/vault" className="w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] transition-all">
                 <FileText size={16} /> Shared Vault
@@ -314,7 +314,7 @@ export default function GroupChatPage() {
               {/* Date Separator */}
               <div className="flex items-center gap-4 my-6">
                 <div className="h-px flex-1 bg-[var(--border-default)]" />
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">{group.dateLabel}</span>
+                <span className="text-xs font-bold text-[var(--fg-muted)]">{group.dateLabel}</span>
                 <div className="h-px flex-1 bg-[var(--border-default)]" />
               </div>
 
@@ -334,7 +334,7 @@ export default function GroupChatPage() {
                           {message.sender?.avatar_url ? <img src={message.sender.avatar_url} alt={message.sender.name} className="h-full w-full object-cover" /> : (message.sender?.name?.charAt(0).toUpperCase() || "?")}
                         </div>
                       ) : (
-                        <span className="text-[11px] text-[var(--fg-muted)] opacity-0 group-hover:opacity-100 self-center">
+                        <span className="text-xs text-[var(--fg-muted)] opacity-0 group-hover:opacity-100 self-center">
                           {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       )}
@@ -345,7 +345,7 @@ export default function GroupChatPage() {
                       {!isContinuation && (
                         <div className="flex items-baseline gap-2 mb-0.5">
                           <span className={cn("text-sm font-bold", isMe ? "text-[var(--accent)]" : "text-[var(--success)]")}>{message.sender?.name || "Unknown User"}</span>
-                          <span className="text-[11px] font-medium text-[var(--fg-muted)]">{formatDateTime(message.created_at)}</span>
+                          <span className="text-xs font-medium text-[var(--fg-muted)]">{formatDateTime(message.created_at)}</span>
                           {message.is_pinned && <span title="Pinned"><Pin size={10} className="text-[var(--warning)] fill-[var(--warning)]" /></span>}
                         </div>
                       )}
@@ -424,7 +424,7 @@ export default function GroupChatPage() {
         
         {/* About Group */}
         <div className="mb-6">
-          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">About</h3>
+          <h3 className="mb-3 text-xs font-bold text-[var(--fg-muted)]">About</h3>
           <div className="rounded-lg bg-[var(--bg-raised)] p-3 text-sm text-[var(--fg-default)] border border-[var(--border-default)] shadow-sm">
             {room?.contact_info || room?.description || "No description provided."}
           </div>
@@ -433,8 +433,8 @@ export default function GroupChatPage() {
         {/* Shared Resources Widget */}
         <div className="mb-6">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Recent Files</h3>
-            <Link href="/vault" className="text-[11px] font-bold text-[var(--accent)] hover:underline">View All</Link>
+            <h3 className="text-xs font-bold text-[var(--fg-muted)]">Recent Files</h3>
+            <Link href="/vault" className="text-xs font-bold text-[var(--accent)] hover:underline">View All</Link>
           </div>
           <div className="space-y-2">
             {resources.length === 0 ? (
@@ -445,7 +445,7 @@ export default function GroupChatPage() {
                   <div className="p-1.5 rounded bg-[var(--bg-base)] text-[var(--info)] group-hover:text-[var(--accent)] transition-colors"><FileText size={14}/></div>
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-[var(--fg-default)]">{file.title}</p>
-                    <p className="text-[11px] font-medium text-[var(--fg-muted)]">{file.category}</p>
+                    <p className="text-xs font-medium text-[var(--fg-muted)]">{file.category}</p>
                   </div>
                 </div>
               ))
@@ -455,7 +455,7 @@ export default function GroupChatPage() {
 
         {/* Members List */}
         <div>
-          <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+          <h3 className="mb-3 flex items-center gap-2 text-xs font-bold text-[var(--fg-muted)]">
             <Users2 size={14}/> Members — {members.length}
           </h3>
           <div className="space-y-[2px]">
@@ -470,7 +470,7 @@ export default function GroupChatPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-[var(--fg-default)] group-hover:text-[var(--fg-default)]">{member.name}</p>
-                  <p className="text-[11px] font-medium text-[var(--fg-muted)] truncate">{member.programme} - {member.batch_year}</p>
+                  <p className="text-xs font-medium text-[var(--fg-muted)] truncate">{member.programme} - {member.batch_year}</p>
                 </div>
                 {room?.created_by === member.id && (
                   <span title="Community Creator"><ShieldAlert size={12} className="text-[var(--warning)] shrink-0" /></span>

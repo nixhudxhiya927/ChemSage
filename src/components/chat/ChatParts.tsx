@@ -23,7 +23,7 @@ export function DaySeparator({ label }: { label: string }) {
   return (
     <div className="my-4 flex items-center gap-3" role="separator" aria-label={label}>
       <span className="h-px flex-1 bg-[var(--border-default)]" />
-      <span className="text-overline text-[0.625rem] text-[var(--fg-faint)]">{label}</span>
+      <span className="text-overline text-xs text-[var(--fg-faint)]">{label}</span>
       <span className="h-px flex-1 bg-[var(--border-default)]" />
     </div>
   );
@@ -132,8 +132,8 @@ export function ChatComposer({ value, onChange, onSubmit, placeholder = "Write a
           <Send size={17} />
         </button>
       </form>
-      <p className="mt-1.5 hidden px-1 text-[0.6875rem] text-[var(--fg-faint)] sm:block">
-        Enter to send · Shift + Enter for a new line · <span className="text-mono">$x^2$</span> for maths
+      <p className="mt-1.5 hidden px-1 text-xs text-[var(--fg-faint)] sm:block">
+        Enter sends. Shift + Enter adds a line. Write maths as $x^2$.
       </p>
     </footer>
   );

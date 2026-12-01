@@ -154,7 +154,7 @@ export default function PendingSection({ profiles, setProfiles, logAdminAction }
             <div className="max-h-80 overflow-y-auto">
               <table className="w-full text-left text-sm">
                 <thead className="sticky top-0 bg-[var(--bg-raised)] shadow-sm">
-                  <tr className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                  <tr className="text-xs font-bold text-[var(--fg-muted)]">
                     <th className="px-5 py-3">Roll No</th>
                     <th className="px-5 py-3">Name</th>
                     <th className="px-5 py-3">Programme</th>
@@ -163,7 +163,7 @@ export default function PendingSection({ profiles, setProfiles, logAdminAction }
                 <tbody className="divide-y divide-[var(--border-default)]">
                   {csvData.slice(0, 100).map((row) => (
                     <tr key={row.roll_no} className="hover:bg-[var(--bg-subtle)]">
-                      <td className="px-5 py-2.5 font-mono text-xs text-[var(--accent)]">{row.roll_no}</td>
+                      <td className="px-5 py-2.5 text-xs text-[var(--accent)]">{row.roll_no}</td>
                       <td className="px-5 py-2.5 text-[var(--fg-muted)]">{row.name}</td>
                       <td className="px-5 py-2.5 text-[var(--fg-muted)]">{row.programme} '{row.batch_year.toString().slice(2)}</td>
                     </tr>

@@ -120,7 +120,7 @@ export default function ContentSection({ resources, setResources, papers, setPap
                     <div>
                       <div className="flex items-center gap-2">
                         <p className={`text-base font-bold ${isDeleted ? "text-[var(--fg-muted)] line-through" : "text-[var(--fg-default)]"}`}>{item.title}</p>
-                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-[11px] font-bold uppercase text-[var(--error)]">Trash</span>}
+                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-xs font-bold text-[var(--error)]">Trash</span>}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--fg-muted)]">
                         <span className="font-medium text-[var(--fg-muted)]">

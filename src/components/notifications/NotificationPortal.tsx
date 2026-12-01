@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
-  ArrowRight, BellRing, Check, FileText, FolderOpen, ListChecks, MessageSquare, Shield, Users, X, type LucideIcon,
+  BellRing, Check, FileText, FolderOpen, ListChecks, MessageSquare, Shield, Users, X, type LucideIcon,
 } from "lucide-react";
 import { cn, timeAgo } from "@/lib/utils";
 import type { AppNotification } from "@/lib/types";
@@ -72,7 +72,7 @@ export function NotificationPortal({
           <div className="flex items-center gap-2">
             <h3 className="text-h2 text-base">Notifications</h3>
             {unreadCount > 0 && (
-              <span className="tabular rounded-full bg-[var(--highlight)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--highlight-fg)]">
+              <span className="tabular rounded-full bg-[var(--highlight)] px-1.5 py-0.5 text-xs font-bold leading-none text-[var(--highlight-fg)]">
                 {unreadCount} new
               </span>
             )}
@@ -119,7 +119,7 @@ export function NotificationPortal({
                       <p className={cn("truncate text-[0.8125rem]", n.is_read ? "font-medium text-[var(--fg-muted)]" : "font-semibold text-[var(--fg-default)]")}>
                         {n.type}
                       </p>
-                      <span className="shrink-0 text-[0.6875rem] text-[var(--fg-faint)]">{timeAgo(n.created_at)}</span>
+                      <span className="shrink-0 text-xs text-[var(--fg-faint)]">{timeAgo(n.created_at)}</span>
                     </div>
                     <p className={cn("mt-0.5 line-clamp-2 text-xs leading-relaxed", n.is_read ? "text-[var(--fg-faint)]" : "text-[var(--fg-muted)]")}>
                       {n.message}
@@ -161,7 +161,7 @@ export function NotificationPortal({
           onClick={onClose}
           className="flex shrink-0 items-center justify-center gap-1.5 border-t border-[var(--border-default)] py-2.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
         >
-          View all notifications <ArrowRight size={12} />
+          View all notifications
         </Link>
       </div>
     </>

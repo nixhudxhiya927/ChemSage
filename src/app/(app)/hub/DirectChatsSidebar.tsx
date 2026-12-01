@@ -292,7 +292,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
   );
 
   return (
-    <nav aria-label="Conversations" className={cn("w-full shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-raised)] md:w-80", className)}>
+    <nav aria-label="Conversations" className={cn("w-full shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-raised)] md:w-72 xl:w-80", className)}>
       {/* Search + tabs */}
       <div className="flex shrink-0 flex-col gap-3 border-b border-[var(--border-default)] p-3">
         <div className="relative">
@@ -344,7 +344,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
 
             {favorites.length > 0 && (
               <section className="mt-4">
-                <h3 className="text-overline mb-1.5 flex items-center gap-1.5 px-2.5 text-[0.625rem] text-[var(--fg-faint)]">
+                <h3 className="text-overline mb-1.5 flex items-center gap-1.5 px-2.5 text-xs text-[var(--fg-faint)]">
                   <Star size={11} /> Favourites
                 </h3>
                 <div className="space-y-0.5">{favorites.map(chatItem)}</div>
@@ -352,7 +352,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
             )}
 
             <section className="mt-4">
-              <h3 className="text-overline mb-1.5 px-2.5 text-[0.625rem] text-[var(--fg-faint)]">Direct messages</h3>
+              <h3 className="text-overline mb-1.5 px-2.5 text-xs text-[var(--fg-faint)]">Direct messages</h3>
               {loading ? (
                 <div className="space-y-2 px-2.5 py-1" aria-label="Loading chats">
                   {[0, 1, 2].map((n) => (
@@ -379,7 +379,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
           </>
         ) : (
           <section>
-            <h3 className="text-overline mb-1.5 px-2.5 pt-1 text-[0.625rem] text-[var(--fg-faint)]">Classmates</h3>
+            <h3 className="text-overline mb-1.5 px-2.5 pt-1 text-xs text-[var(--fg-faint)]">Classmates</h3>
             {allUsers === null ? (
               <p className="px-3 py-6 text-center text-xs text-[var(--fg-muted)]">Loading directory…</p>
             ) : filteredUsers.length === 0 ? (
@@ -392,7 +392,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-[var(--fg-default)]">{user.name}</span>
                       <span className="block truncate text-xs text-[var(--fg-muted)]">
-                        <span className="text-mono text-[0.6875rem]">{user.roll_no}</span> · {user.programme}
+                        {user.roll_no}, {user.programme}
                       </span>
                     </span>
                   </Link>
@@ -451,7 +451,7 @@ function ChatItem({
         <span className="flex items-baseline justify-between gap-2">
           <span className={cn("truncate text-sm text-[var(--fg-default)]", unread ? "font-bold" : "font-semibold")}>{chat.otherUser.name}</span>
           {chat.lastMessage && (
-            <span className={cn("shrink-0 text-[0.6875rem] tabular", unread ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-faint)]")}>
+            <span className={cn("shrink-0 text-xs tabular", unread ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-faint)]")}>
               {shortStamp(chat.lastMessage.created_at)}
             </span>
           )}
@@ -461,7 +461,7 @@ function ChatItem({
             {chat.lastMessage ? previewOf(chat.lastMessage.content) : "No messages yet"}
           </span>
           {unread ? (
-            <span className="tabular flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--highlight)] px-1.5 text-[0.625rem] font-bold text-[var(--highlight-fg)]">
+            <span className="tabular flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--highlight)] px-1.5 text-xs font-bold text-[var(--highlight-fg)]">
               {chat.unreadCount}
             </span>
           ) : (

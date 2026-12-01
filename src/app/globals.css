@@ -4,116 +4,115 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   ChemSAGE Design System v3 — "Prussian & Chrome"
+   ChemSAGE Design System v4 — Black & White
 
-   The palette is borrowed from the pigment shelf: Prussian blue ink on paper,
-   chrome yellow as the highlighter, and one historic pigment per module so a
-   colour band always tells you where you are.
+   Ink and paper. Black on white in light mode, white on true black in dark
+   mode. Greys only carry hierarchy (secondary text, rules, hover washes).
+   One signal red, used for errors and overdue work and nothing else.
 
-   Light is the default; dark is applied with [data-theme="dark"] on <html>.
+   Type is a single family, Archivo: expanded widths for headings, normal
+   width for reading. Space, not boxes, does the grouping.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
   color-scheme: light;
 
-  /* ── Surfaces ────────────────────────────────────────────────────────── */
-  --bg-base:    #f5f4f0; /* bench paper */
-  --bg-raised:  #ffffff; /* cards */
-  --bg-overlay: #ffffff; /* popovers, modals */
-  --bg-subtle:  #eeece6; /* hover fills, wells */
-  --bg-muted:   #e3e0d8; /* stronger fills, avatars */
-  --bg-inset:   #ebe9e3; /* recessed areas (chat canvas, table heads) */
+  /* ── Paper ───────────────────────────────────────────────────────────── */
+  --bg-base:    #ffffff;
+  --bg-raised:  #ffffff;
+  --bg-overlay: #ffffff;
+  --bg-subtle:  #f4f4f4; /* hover wash, selected rows */
+  --bg-muted:   #e9e9e9;
+  --bg-inset:   #f7f7f7; /* chat canvas */
 
   /* ── Ink ─────────────────────────────────────────────────────────────── */
-  --fg-default: #0d1b2e;
-  --fg-muted:   #46546a;
-  --fg-faint:   #6c778a;
+  --fg-default: #000000;
+  --fg-muted:   #555555; /* 7.5:1 on white */
+  --fg-faint:   #747474; /* 4.6:1 on white */
 
   /* ── Rules ───────────────────────────────────────────────────────────── */
-  --border-subtle:  #e8e5de;
-  --border-default: #d9d5cb;
-  --border-strong:  #b9b4a7;
+  --border-subtle:  #efefef;
+  --border-default: #e2e2e2;
+  --border-strong:  #c4c4c4;
 
-  /* ── Accent: Prussian blue ───────────────────────────────────────────── */
-  --accent:        #0f4c81;
-  --accent-hover:  #0b3b66;
-  --accent-fg:     #ffffff; /* text on an accent fill */
-  --accent-muted:  rgba(15, 76, 129, 0.08);
-  --accent-border: rgba(15, 76, 129, 0.28);
+  /* ── Accent is the ink itself ────────────────────────────────────────── */
+  --accent:        #000000;
+  --accent-hover:  #2b2b2b;
+  --accent-fg:     #ffffff;
+  --accent-muted:  rgba(0, 0, 0, 0.05);
+  --accent-border: rgba(0, 0, 0, 0.22);
 
-  /* ── Highlighter: chrome yellow ──────────────────────────────────────── */
-  --highlight:       #f7c948;
-  --highlight-fg:    #2a2000;
-  --highlight-muted: rgba(247, 201, 72, 0.32);
+  --highlight:       #000000;
+  --highlight-fg:    #ffffff;
+  --highlight-muted: rgba(0, 0, 0, 0.08);
 
-  /* ── Semantic ────────────────────────────────────────────────────────── */
-  --success:        #1b7f53;
-  --success-muted:  rgba(27, 127, 83, 0.1);
-  --success-border: rgba(27, 127, 83, 0.28);
-  --success-solid:  #1b7f53;
+  /* ── State: neutral, except the one red ──────────────────────────────── */
+  --success:        #000000;
+  --success-muted:  rgba(0, 0, 0, 0.05);
+  --success-border: rgba(0, 0, 0, 0.18);
+  --success-solid:  #000000;
 
-  --warning:        #8f5b00;
-  --warning-muted:  rgba(184, 120, 0, 0.13);
-  --warning-border: rgba(143, 91, 0, 0.3);
-  --warning-solid:  #b87800;
+  --warning:        #000000;
+  --warning-muted:  rgba(0, 0, 0, 0.05);
+  --warning-border: rgba(0, 0, 0, 0.18);
+  --warning-solid:  #000000;
 
-  --error:        #c4321f;
-  --error-muted:  rgba(196, 50, 31, 0.08);
-  --error-border: rgba(196, 50, 31, 0.28);
-  --error-solid:  #c4321f;
+  --info:        #000000;
+  --info-muted:  rgba(0, 0, 0, 0.05);
+  --info-border: rgba(0, 0, 0, 0.18);
 
-  --info:        #1568a6;
-  --info-muted:  rgba(21, 104, 166, 0.09);
-  --info-border: rgba(21, 104, 166, 0.28);
+  --error:        #c8102e;
+  --error-muted:  rgba(200, 16, 46, 0.07);
+  --error-border: rgba(200, 16, 46, 0.32);
+  --error-solid:  #c8102e;
 
-  --on-solid: #ffffff; /* text on success/warning/error solids */
+  --on-solid: #ffffff;
 
-  /* ── Module pigments ─────────────────────────────────────────────────── */
-  --mod-dashboard: var(--accent);
-  --mod-vault:     #17765a; /* viridian */
-  --mod-archive:   #b8500f; /* cadmium orange */
-  --mod-schedule:  #1272a6; /* cerulean */
-  --mod-hub:       #6243b8; /* cobalt violet */
-  --mod-groups:    #b02a63; /* rose madder */
-  --mod-tasks:     #5a7a0c; /* cadmium green */
-  --mod-admin:     #c4321f; /* vermilion */
+  /* ── Modules no longer carry colours: every module is ink ────────────── */
+  --mod-dashboard: var(--fg-default);
+  --mod-vault:     var(--fg-default);
+  --mod-archive:   var(--fg-default);
+  --mod-schedule:  var(--fg-default);
+  --mod-hub:       var(--fg-default);
+  --mod-groups:    var(--fg-default);
+  --mod-tasks:     var(--fg-default);
+  --mod-admin:     var(--fg-default);
 
-  /* ── Neutral tints (ink at low alpha; flips in dark) ─────────────────── */
-  --tint-1: rgba(13, 27, 46, 0.03);
-  --tint-2: rgba(13, 27, 46, 0.06);
-  --tint-3: rgba(13, 27, 46, 0.1);
-  --scrim:  rgba(13, 27, 46, 0.45);
-  --grid-line: rgba(13, 27, 46, 0.05);
+  /* ── Washes ──────────────────────────────────────────────────────────── */
+  --tint-1: rgba(0, 0, 0, 0.025);
+  --tint-2: rgba(0, 0, 0, 0.045);
+  --tint-3: rgba(0, 0, 0, 0.08);
+  --scrim:  rgba(0, 0, 0, 0.42);
+  --grid-line: transparent;
 
-  /* ── Elevation ───────────────────────────────────────────────────────── */
-  --elev-sm: 0 1px 2px rgba(13, 27, 46, 0.06);
-  --elev-md: 0 6px 20px -6px rgba(13, 27, 46, 0.14), 0 1px 2px rgba(13, 27, 46, 0.06);
-  --elev-lg: 0 28px 56px -20px rgba(13, 27, 46, 0.28), 0 2px 6px rgba(13, 27, 46, 0.06);
+  /* ── Elevation: flat surfaces; only floating layers cast a shadow ────── */
+  --elev-sm: 0 0 #0000;
+  --elev-md: 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 28px -14px rgba(0, 0, 0, 0.16);
+  --elev-lg: 0 2px 6px rgba(0, 0, 0, 0.06), 0 32px 72px -24px rgba(0, 0, 0, 0.3);
 
   /* ── Brand mark ──────────────────────────────────────────────────────── */
-  --logo-fill: #0f4c81;
-  --logo-ring: #f7c948;
+  --logo-fill: #000000;
+  --logo-ring: #ffffff;
 
-  /* ── Radii: crisp, like a printed label ──────────────────────────────── */
-  --radius-xs:  3px;
-  --radius-sm:  4px;
-  --radius-md:  6px;
-  --radius-lg:  10px;
-  --radius-xl:  14px;
-  --radius-2xl: 18px;
-  --radius-3xl: 22px;
+  /* ── Radii, by hierarchy: controls < cards < sheets ──────────────────── */
+  --radius-xs:  4px;
+  --radius-sm:  6px;
+  --radius-md:  8px;
+  --radius-lg:  12px;
+  --radius-xl:  16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
   --radius-full: 9999px;
 
   /* ── Layout ──────────────────────────────────────────────────────────── */
-  --content-max:     1240px;
+  --content-max:     1120px;
   --content-narrow:  720px;
-  --sidebar-width:   248px;
-  --sidebar-compact: 64px;
+  --sidebar-width:   256px;
+  --sidebar-compact: 68px;
   --panel-width:     320px;
-  --topbar-h:        56px;
-  --tabbar-h:        60px;
-  --page-pad:        16px;
-  /* Vertical space the shell takes away from full-height pages */
+  --topbar-h:        64px;
+  --tabbar-h:        64px;
+  --page-pad:        20px;
   --shell-chrome: calc(var(--topbar-h) + var(--tabbar-h) + env(safe-area-inset-bottom) + var(--page-pad) * 2);
 
   /* ── Spacing (4px grid) ──────────────────────────────────────────────── */
@@ -132,8 +131,8 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-fast: 100ms;
   --duration-default: 150ms;
-  --duration-medium: 250ms;
-  --duration-slow: 350ms;
+  --duration-medium: 220ms;
+  --duration-slow: 320ms;
 
   /* ── Legacy aliases ──────────────────────────────────────────────────── */
   --background:   var(--bg-base);
@@ -142,93 +141,84 @@
   --surface:      var(--bg-raised);
   --surface-soft: var(--bg-subtle);
   --border:       var(--border-default);
-  --feat-schedule: var(--mod-schedule);
-  --feat-groups:   var(--mod-groups);
-  --feat-vault:    var(--mod-vault);
-  --feat-tasks:    var(--mod-tasks);
+  --feat-schedule: var(--fg-default);
+  --feat-groups:   var(--fg-default);
+  --feat-vault:    var(--fg-default);
+  --feat-tasks:    var(--fg-default);
 }
 
 @media (min-width: 768px) {
   :root {
-    --page-pad: 24px;
+    --page-pad: 40px;
     --shell-chrome: calc(var(--topbar-h) + var(--page-pad) * 2);
   }
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1280px) {
   :root {
-    --page-pad: 32px;
+    --page-pad: 56px;
   }
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg-base:    #0a111c;
-  --bg-raised:  #0f1927;
-  --bg-overlay: #132033;
-  --bg-subtle:  #17263b;
-  --bg-muted:   #203350;
-  --bg-inset:   #070d16;
+  --bg-base:    #000000;
+  --bg-raised:  #000000;
+  --bg-overlay: #101010;
+  --bg-subtle:  #161616;
+  --bg-muted:   #222222;
+  --bg-inset:   #080808;
 
-  --fg-default: #e8eef6;
-  --fg-muted:   #9baabf;
-  --fg-faint:   #73839a;
+  --fg-default: #ffffff;
+  --fg-muted:   #a6a6a6; /* 8.4:1 on black */
+  --fg-faint:   #858585; /* 5.5:1 on black */
 
-  --border-subtle:  #152233;
-  --border-default: #1f2f45;
-  --border-strong:  #30455f;
+  --border-subtle:  #161616;
+  --border-default: #242424;
+  --border-strong:  #3d3d3d;
 
-  /* In the dark the highlighter becomes the accent */
-  --accent:        #f7c948;
-  --accent-hover:  #ffd86b;
-  --accent-fg:     #15120a;
-  --accent-muted:  rgba(247, 201, 72, 0.12);
-  --accent-border: rgba(247, 201, 72, 0.32);
+  --accent:        #ffffff;
+  --accent-hover:  #d9d9d9;
+  --accent-fg:     #000000;
+  --accent-muted:  rgba(255, 255, 255, 0.07);
+  --accent-border: rgba(255, 255, 255, 0.28);
 
-  --highlight:       #f7c948;
-  --highlight-fg:    #15120a;
-  --highlight-muted: rgba(247, 201, 72, 0.22);
+  --highlight:       #ffffff;
+  --highlight-fg:    #000000;
+  --highlight-muted: rgba(255, 255, 255, 0.14);
 
-  --success:        #4ccb94;
-  --success-muted:  rgba(76, 203, 148, 0.12);
-  --success-border: rgba(76, 203, 148, 0.28);
-  --success-solid:  #1f9a69;
+  --success:        #ffffff;
+  --success-muted:  rgba(255, 255, 255, 0.07);
+  --success-border: rgba(255, 255, 255, 0.2);
+  --success-solid:  #ffffff;
 
-  --warning:        #f2b84b;
-  --warning-muted:  rgba(242, 184, 75, 0.12);
-  --warning-border: rgba(242, 184, 75, 0.3);
-  --warning-solid:  #c98a10;
+  --warning:        #ffffff;
+  --warning-muted:  rgba(255, 255, 255, 0.07);
+  --warning-border: rgba(255, 255, 255, 0.2);
+  --warning-solid:  #ffffff;
 
-  --error:        #ff7b66;
-  --error-muted:  rgba(255, 123, 102, 0.12);
-  --error-border: rgba(255, 123, 102, 0.3);
-  --error-solid:  #d8442e;
+  --info:        #ffffff;
+  --info-muted:  rgba(255, 255, 255, 0.07);
+  --info-border: rgba(255, 255, 255, 0.2);
 
-  --info:        #62b4ec;
-  --info-muted:  rgba(98, 180, 236, 0.12);
-  --info-border: rgba(98, 180, 236, 0.28);
+  --error:        #ff5a6e;
+  --error-muted:  rgba(255, 90, 110, 0.1);
+  --error-border: rgba(255, 90, 110, 0.36);
+  --error-solid:  #e5243f;
 
-  --mod-vault:    #4fc79a;
-  --mod-archive:  #f59e57;
-  --mod-schedule: #5fb8ec;
-  --mod-hub:      #a794f5;
-  --mod-groups:   #f283b4;
-  --mod-tasks:    #a8cf45;
-  --mod-admin:    #ff7b66;
+  --on-solid: #000000;
 
-  --tint-1: rgba(232, 238, 246, 0.03);
-  --tint-2: rgba(232, 238, 246, 0.06);
-  --tint-3: rgba(232, 238, 246, 0.1);
-  --scrim:  rgba(3, 7, 13, 0.72);
-  --grid-line: rgba(232, 238, 246, 0.04);
+  --tint-1: rgba(255, 255, 255, 0.03);
+  --tint-2: rgba(255, 255, 255, 0.055);
+  --tint-3: rgba(255, 255, 255, 0.1);
+  --scrim:  rgba(0, 0, 0, 0.72);
 
-  --elev-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --elev-md: 0 8px 24px -8px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --elev-lg: 0 32px 64px -20px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.4);
+  --elev-md: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.9);
+  --elev-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 32px 80px -20px rgba(0, 0, 0, 0.95);
 
-  --logo-fill: #f7c948;
-  --logo-ring: #0a111c;
+  --logo-fill: #ffffff;
+  --logo-ring: #000000;
 }
 
 /* ═══ Tailwind theme ═══════════════════════════════════════════════════════ */
@@ -238,9 +228,10 @@
   --color-foreground: var(--fg-default);
   --color-accent: var(--accent);
 
-  --font-sans: var(--font-plex-sans), "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-plex-cond), "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-sans: var(--font-archivo), "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-archivo), "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Small data labels stay in the text face; real code uses --font-code */
+  --font-mono: var(--font-archivo), "Archivo", system-ui, sans-serif;
 
   --shadow-xs: var(--elev-sm);
   --shadow-sm: var(--elev-sm);
@@ -251,6 +242,10 @@
 }
 
 /* ═══ Base ═════════════════════════════════════════════════════════════════ */
+
+:root {
+  --font-code: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
 
 * {
   -webkit-tap-highlight-color: transparent;
@@ -272,20 +267,36 @@ body {
   background: var(--bg-base);
   color: var(--fg-default);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.6;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
+/* Headings are set wide: Archivo's expanded cut, tight and heavy */
+.font-display {
+  font-stretch: 116%;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
 ::selection {
-  background: var(--highlight);
-  color: var(--highlight-fg);
+  background: var(--fg-default);
+  color: var(--bg-base);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg-default);
   outline-offset: 2px;
 }
 
@@ -301,15 +312,9 @@ button:disabled {
   cursor: not-allowed;
 }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
-
-/* Native pickers keep their own glyph; make it readable on both themes */
-input[type="date"],
-input[type="time"] {
-  font-variant-numeric: tabular-nums;
-}
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; border: 3px solid transparent; background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -326,94 +331,81 @@ input[type="time"] {
 
 @utility text-display {
   font-family: var(--font-display);
-  font-size: 2.5rem;
+  font-stretch: 116%;
+  font-size: 3rem;
   font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.015em;
+  line-height: 1;
+  letter-spacing: -0.025em;
   color: var(--fg-default);
 }
 
 @utility text-h1 {
   font-family: var(--font-display);
-  font-size: 1.75rem;
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.005em;
+  font-stretch: 112%;
+  font-size: 2rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--fg-default);
 }
 
 @utility text-h2 {
   font-family: var(--font-display);
+  font-stretch: 108%;
   font-size: 1.1875rem;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   color: var(--fg-default);
 }
 
 @utility text-h3 {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--fg-default);
 }
 
 @utility text-body {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 400;
   line-height: 1.6;
   color: var(--fg-muted);
 }
 
 @utility text-caption {
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: 0.8125rem;
+  font-weight: 400;
   line-height: 1.5;
   color: var(--fg-muted);
 }
 
-/* The "label data" voice: small mono caps, as printed under a reagent name */
+/* Small label: sentence case, no tracking. It used to be all caps + mono. */
 @utility text-overline {
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--fg-muted);
 }
 
 @utility text-mono {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.5;
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* ═══ Surfaces & patterns ══════════════════════════════════════════════════ */
+/* ═══ Layout helpers ═══════════════════════════════════════════════════════ */
 
-/* Lab-notebook grid, used behind the hero and the auth screens */
-@utility paper-grid {
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-/* Chrome-yellow marker stroke behind a word */
-@utility marker {
-  background-image: linear-gradient(transparent 58%, var(--highlight-muted) 58%, var(--highlight-muted) 92%, transparent 92%);
-  background-repeat: no-repeat;
-  padding-inline: 0.08em;
-}
-
-/* Full-height working area inside the app shell (file explorer, chats, timetable) */
+/* Full-height working area inside the app shell (file explorer, chats) */
 @utility h-shell {
   height: calc(100dvh - var(--shell-chrome));
-  min-height: 420px;
+  min-height: 440px;
 }
 
 @utility scrollbar-hide {
@@ -425,50 +417,39 @@ input[type="time"] {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/* Legacy surface helpers kept for older markup */
-@utility glass {
-  background: var(--bg-raised);
-  border: 1px solid var(--border-default);
-}
-
-@utility glass-light {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-default);
-}
-
-@utility glass-border {
-  border: 1px solid var(--border-default);
-}
-
-@utility text-gradient {
-  color: var(--accent);
-}
+/* Retired decoration, kept as no-ops so older markup still compiles cleanly */
+@utility paper-grid { background-image: none; }
+@utility marker { background: none; }
+@utility glass { background: var(--bg-raised); border: 1px solid var(--border-default); }
+@utility glass-light { background: var(--bg-subtle); border: 1px solid var(--border-default); }
+@utility glass-border { border: 1px solid var(--border-default); }
+@utility text-gradient { color: var(--fg-default); }
 
 /* ═══ Markdown inside chat bubbles ═════════════════════════════════════════ */
 
 .md-content {
   overflow-wrap: anywhere;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 .md-content p { margin: 0; }
-.md-content p + p { margin-top: 0.4em; }
+.md-content p + p { margin-top: 0.45em; }
 .md-content a { text-decoration: underline; text-underline-offset: 2px; }
 .md-content ul,
 .md-content ol { margin: 0.25em 0; padding-left: 1.25em; }
 .md-content ul { list-style: disc; }
 .md-content ol { list-style: decimal; }
 .md-content code {
-  font-family: var(--font-mono);
+  font-family: var(--font-code);
   font-size: 0.86em;
   padding: 0.1em 0.35em;
-  border-radius: var(--radius-sm);
-  background: color-mix(in oklab, currentColor 12%, transparent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in oklab, currentColor 10%, transparent);
 }
 .md-content pre {
   margin: 0.4em 0;
   padding: 0.6em 0.75em;
   border-radius: var(--radius-md);
-  background: color-mix(in oklab, currentColor 10%, transparent);
+  background: color-mix(in oklab, currentColor 8%, transparent);
   overflow-x: auto;
 }
 .md-content pre code { padding: 0; background: none; }
@@ -480,31 +461,29 @@ input[type="time"] {
 }
 .md-content .katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
 
-/* ═══ Motion ═══════════════════════════════════════════════════════════════ */
+/* ═══ Motion: only for things people trigger ═══════════════════════════════ */
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slide-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes scale-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
-@keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-up { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
-@keyframes msg-in-left { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes msg-in-right { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes slide-in-right { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
 @keyframes spinner { to { transform: rotate(360deg); } }
-@keyframes spectrum-scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
-@keyframes skeleton { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+@keyframes skeleton { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 
-@utility animate-fade-in { animation: fade-in var(--duration-slow) ease-out both; }
-@utility animate-fade-in-up { animation: slide-up var(--duration-medium) var(--ease-out) both; }
-@utility animate-slide-up { animation: slide-up var(--duration-slow) var(--ease-out) both; }
-@utility animate-slide-down { animation: slide-down var(--duration-medium) ease-out both; }
+@utility animate-fade-in { animation: fade-in var(--duration-medium) ease-out both; }
 @utility animate-scale-in { animation: scale-in var(--duration-medium) var(--ease-out) both; }
-@utility animate-backdrop-enter { animation: backdrop-enter var(--duration-medium) ease-out both; }
+@utility animate-backdrop-enter { animation: fade-in var(--duration-medium) ease-out both; }
 @utility animate-sheet-up { animation: sheet-up var(--duration-slow) var(--ease-out) both; }
-@utility animate-msg-left { animation: msg-in-left var(--duration-medium) ease-out both; }
-@utility animate-msg-right { animation: msg-in-right var(--duration-medium) ease-out both; }
+@utility animate-slide-down { animation: rise var(--duration-medium) var(--ease-out) both; }
 @utility animate-slide-in-right { animation: slide-in-right var(--duration-slow) var(--ease-out) both; }
 @utility animate-spinner { animation: spinner 0.7s linear infinite; }
-@utility animate-spectrum-scan { animation: spectrum-scan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@utility animate-spectrum-scan { animation: scan 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @utility animate-skeleton { animation: skeleton 1.6s ease-in-out infinite; }
+
+/* Page-load entrances were decoration; they now render in place */
+@utility animate-slide-up { animation: none; }
+@utility animate-fade-in-up { animation: none; }
+@utility animate-msg-left { animation: none; }
+@utility animate-msg-right { animation: none; }
