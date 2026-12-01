@@ -2,21 +2,40 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search } from "lucide-react";
-import { Sidebar } from "@/components/Sidebar";
-import { MobileTabBar } from "@/components/MobileTabBar";
+import { usePathname } from "next/navigation";
+import { Menu, Search, X } from "lucide-react";
+import { AccountMenu } from "@/components/AccountMenu";
 import { CommandPalette } from "@/components/CommandPalette";
+import { MobileTabBar } from "@/components/MobileTabBar";
+import { Sidebar } from "@/components/Sidebar";
 import { AppRouteGate } from "@/components/auth/RouteGate";
 import { LogoMark, Wordmark } from "@/components/brand/Logo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { Avatar } from "@/components/ui/Avatar";
 import { isDemoMode } from "@/lib/supabase";
-import { useAuth } from "@/providers/AuthProvider";
 
+const COLLAPSE_KEY = "chemsage-sidebar-collapsed";
+const roundButton =
+  "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]";
+
+/**
+ * Laid out like Google's apps: a full-width top bar, navigation on the grey
+ * canvas, and the page itself on a rounded sheet.
+ */
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { profile } = useAuth();
+  const pathname = usePathname();
+  // Conversations fill the sheet edge to edge, like an inbox; other pages get page margins
+  const fullBleed = pathname.startsWith("/hub") || /^\/groups\/[^/]+/.test(pathname);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // The shell renders only on the client (after the auth check), so storage is readable here
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -29,70 +48,121 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDrawerOpen(false);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen]);
+
+  /** Desktop: rail and drawer swap. Phone: the drawer slides over the page. */
+  const toggleMenu = () => {
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      setCollapsed((current) => {
+        try {
+          window.localStorage.setItem(COLLAPSE_KEY, current ? "0" : "1");
+        } catch {
+          // Not persisted; fine.
+        }
+        return !current;
+      });
+    } else {
+      setDrawerOpen(true);
+    }
+  };
+
   return (
     <AppRouteGate>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-[var(--radius-md)] focus:bg-[var(--accent)] focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-[var(--accent-fg)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-full focus:bg-[var(--accent)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--accent-fg)]"
       >
         Skip to content
       </a>
 
-      <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-base)] text-[var(--fg-default)]">
-        <Sidebar />
+      <div className="flex h-dvh w-full flex-col overflow-hidden bg-[var(--bg-sheet)] text-[var(--fg-default)] md:bg-[var(--bg-canvas)]">
+        {/* ─── Top bar ──────────────────────────────────────────────────── */}
+        <header className="flex h-[var(--topbar-h)] shrink-0 items-center gap-1 px-2 md:px-3">
+          <button type="button" onClick={toggleMenu} aria-label="Main menu" className={roundButton}>
+            <Menu size={22} />
+          </button>
+          <Link href="/dashboard" className="mr-2 flex shrink-0 items-center gap-2.5 rounded-full py-2 pl-1 pr-3 md:w-[11.5rem]" aria-label="ChemSAGE dashboard">
+            <LogoMark size={26} />
+            <Wordmark className="text-[1.25rem]" />
+          </Link>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Top bar */}
-          <header className="z-40 flex h-[var(--topbar-h)] shrink-0 items-center gap-2 border-b border-[var(--border-default)] bg-[var(--bg-base)] px-4 md:px-[var(--page-pad)]">
-            <Link href="/dashboard" className="mr-auto flex items-center gap-2 md:hidden" aria-label="ChemSAGE dashboard">
-              <LogoMark size={24} />
-              <Wordmark className="text-[1.0625rem]" />
-            </Link>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden h-12 w-full max-w-[44rem] items-center gap-4 rounded-full bg-[var(--search-bg)] px-5 text-left text-[0.9375rem] text-[var(--fg-muted)] transition-[background-color,box-shadow] hover:bg-[var(--bg-sheet)] hover:shadow-[var(--elev-md)] md:flex"
+          >
+            <Search size={20} className="shrink-0" />
+            <span className="flex-1 truncate">Search ChemSAGE</span>
+            <kbd className="hidden text-xs text-[var(--fg-faint)] lg:inline">Ctrl K</kbd>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="mr-auto hidden h-10 w-full max-w-sm items-center gap-3 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] px-3.5 text-left text-sm text-[var(--fg-faint)] transition-colors hover:text-[var(--fg-muted)] md:flex"
-            >
-              <Search size={15} className="shrink-0" />
-              <span className="flex-1 truncate">Search pages and actions</span>
-              <kbd className="text-xs text-[var(--fg-faint)]">Ctrl K</kbd>
-            </button>
-
+          <div className="ml-auto flex items-center gap-1">
             {isDemoMode ? (
               <span
-                title="No Supabase project is configured, so you are browsing sample data. Changes disappear on reload."
-                className="mr-2 hidden items-center rounded-full border border-[var(--border-strong)] px-3 py-1 text-[0.8125rem] text-[var(--fg-muted)] sm:inline-flex"
+                title="No database is connected, so you are looking at sample data. Changes disappear on reload."
+                className="mr-1 hidden rounded-full border border-[var(--border-strong)] px-3 py-1 text-[0.8125rem] text-[var(--fg-muted)] lg:inline-block"
               >
                 Demo data
               </span>
             ) : null}
-
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Search"
-              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] md:hidden"
-            >
-              <Search size={18} />
+            <button type="button" onClick={() => setPaletteOpen(true)} aria-label="Search" className={`${roundButton} md:hidden`}>
+              <Search size={21} />
             </button>
-            <ThemeToggle className="hidden md:flex" />
+            <ThemeToggle className="hidden h-12 w-12 sm:flex" />
             <NotificationBell />
-            {profile ? (
-              <Link href={`/profile/${profile.id}`} aria-label="My profile" className="ml-1 rounded-full md:hidden">
-                <Avatar name={profile.name} src={profile.avatar_url} size={30} />
-              </Link>
-            ) : null}
-          </header>
+            <div className="ml-1">
+              <AccountMenu />
+            </div>
+          </div>
+        </header>
 
-          {/* Page */}
-          <main id="main" tabIndex={-1} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden outline-none">
-            <div className="mx-auto w-full max-w-[var(--content-max)] px-[var(--page-pad)] py-[var(--page-pad)]">{children}</div>
+        {/* ─── Navigation + sheet ───────────────────────────────────────── */}
+        <div className="flex min-h-0 flex-1">
+          <aside className="hidden shrink-0 md:block">
+            <Sidebar collapsed={collapsed} />
+          </aside>
+
+          <main
+            id="main"
+            tabIndex={-1}
+            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--bg-sheet)] outline-none md:mb-4 md:mr-4 md:rounded-[var(--radius-2xl)]"
+          >
+            {fullBleed ? (
+              <div className="h-full">{children}</div>
+            ) : (
+              <div className="mx-auto w-full max-w-[var(--content-max)] px-[var(--page-pad)] py-[var(--page-pad)]">{children}</div>
+            )}
           </main>
-
-          <MobileTabBar />
         </div>
+
+        <MobileTabBar />
       </div>
+
+      {/* ─── Phone drawer ───────────────────────────────────────────────── */}
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-[60] md:hidden" role="dialog" aria-modal="true" aria-label="Main menu">
+          <div className="absolute inset-0 bg-[var(--scrim)] animate-backdrop-enter" onClick={() => setDrawerOpen(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-[19rem] max-w-[85vw] animate-drawer-in flex-col rounded-r-[var(--radius-2xl)] bg-[var(--bg-canvas)] pt-3 shadow-[var(--elev-lg)]">
+            <div className="mb-2 flex items-center justify-between px-4">
+              <span className="flex items-center gap-2.5">
+                <LogoMark size={24} />
+                <Wordmark />
+              </span>
+              <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close menu" className={roundButton}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <Sidebar collapsed={false} onNavigate={() => setDrawerOpen(false)} />
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </AppRouteGate>

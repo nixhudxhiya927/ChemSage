@@ -12,6 +12,7 @@ import { createClientComponentClient } from "@/lib/supabase";
 import type { ScheduleEntry } from "@/lib/types";
 import { cn, formatTime, minutesOf } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
+import { useNewIntent } from "@/lib/intent";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const WEEKDAY_INDEX = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -128,6 +129,8 @@ export default function ClassPlannerPage() {
     setForm(emptyForm(day));
     setFormOpen(true);
   };
+
+  useNewIntent(() => openNew());
 
   const openEdit = (entry: ScheduleEntry) => {
     setEditing(entry);

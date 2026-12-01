@@ -9,6 +9,7 @@ import { createClientComponentClient } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
+import { useNewIntent } from "@/lib/intent";
 
 const supabase = createClientComponentClient();
 
@@ -44,6 +45,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"chats" | "people">("chats");
+  useNewIntent(() => setActiveTab("people"));
   const [allUsers, setAllUsers] = useState<Profile[] | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; roomId: string } | null>(null);
   // Read by the realtime handler; a ref so changing conversation does not tear down the subscriptions
@@ -292,22 +294,26 @@ export default function DirectChatsSidebar({ className }: { className?: string }
   );
 
   return (
-    <nav aria-label="Conversations" className={cn("w-full shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-raised)] md:w-72 xl:w-80", className)}>
-      {/* Search + tabs */}
-      <div className="flex shrink-0 flex-col gap-3 border-b border-[var(--border-default)] p-3">
+    <nav aria-label="Conversations" className={cn("w-full shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sheet)] md:w-80 xl:w-96", className)}>
+      {/* Title, search and filter chips */}
+      <div className="flex shrink-0 flex-col gap-3 px-4 pb-3 pt-4">
+        <h2 className="font-display text-[1.375rem] font-bold">Chats</h2>
         <div className="relative">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-faint)]" />
+          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={activeTab === "chats" ? "Search chats" : "Search by name or roll number"}
             aria-label="Search"
-            className="h-9 w-full rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-base)] pl-9 pr-3 text-[0.8125rem] text-[var(--fg-default)] outline-none transition-colors placeholder:text-[var(--fg-faint)] focus:border-[var(--accent)]"
+            className="h-11 w-full rounded-full bg-[var(--search-bg)] pl-11 pr-4 text-[0.9375rem] text-[var(--fg-default)] outline-none transition-shadow placeholder:text-[var(--fg-muted)] focus:ring-2 focus:ring-[var(--fg-default)]"
           />
         </div>
 
-        <div role="tablist" className="grid grid-cols-2 gap-1 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] p-1">
-          {(["chats", "people"] as const).map((tab) => (
+        <div role="tablist" aria-label="Show" className="flex gap-2">
+          {([
+            ["chats", "Chats"],
+            ["people", "People"],
+          ] as const).map(([tab, label]) => (
             <button
               key={tab}
               type="button"
@@ -315,26 +321,28 @@ export default function DirectChatsSidebar({ className }: { className?: string }
               aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                "rounded-[var(--radius-sm)] py-1.5 text-xs font-semibold capitalize transition-colors",
-                activeTab === tab ? "bg-[var(--bg-raised)] text-[var(--fg-default)] shadow-[var(--elev-sm)]" : "text-[var(--fg-muted)] hover:text-[var(--fg-default)]",
+                "h-8 rounded-full px-4 text-sm font-medium transition-colors",
+                activeTab === tab
+                  ? "bg-[var(--fg-default)] text-[var(--bg-base)]"
+                  : "border border-[var(--border-strong)] text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
               )}
             >
-              {tab}
+              {label}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2">
+      <div className="flex-1 overflow-y-auto px-2 pb-3">
         {activeTab === "chats" ? (
           <>
             <Link
               href="/hub/global"
               aria-current={globalActive ? "page" : undefined}
-              className={cn("flex items-center gap-3 rounded-[var(--radius-md)] px-2.5 py-2.5 transition-colors", globalActive ? "bg-[var(--bg-subtle)]" : "hover:bg-[var(--tint-2)]")}
+              className={cn("flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors", globalActive ? "bg-[var(--nav-active)]" : "hover:bg-[var(--nav-hover)]")}
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--mod-hub)]/12 text-[var(--mod-hub)]">
-                <Hash size={18} />
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--fg-default)] text-[var(--bg-base)]">
+                <Hash size={20} />
               </span>
               <span className="min-w-0">
                 <span className="block truncate text-sm font-semibold text-[var(--fg-default)]">Global Hub</span>
@@ -387,8 +395,8 @@ export default function DirectChatsSidebar({ className }: { className?: string }
             ) : (
               <div className="space-y-0.5">
                 {filteredUsers.map((user) => (
-                  <Link key={user.id} href={`/hub/${user.id}`} className="flex items-center gap-3 rounded-[var(--radius-md)] px-2.5 py-2 transition-colors hover:bg-[var(--tint-2)]">
-                    <Avatar name={user.name} src={user.avatar_url} size={38} online={onlineUsers.has(user.id)} />
+                  <Link key={user.id} href={`/hub/${user.id}`} className="flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
+                    <Avatar name={user.name} src={user.avatar_url} size={48} online={onlineUsers.has(user.id)} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-[var(--fg-default)]">{user.name}</span>
                       <span className="block truncate text-xs text-[var(--fg-muted)]">
@@ -406,7 +414,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
       {contextMenu && (
         <div
           role="menu"
-          className="fixed z-50 min-w-[190px] animate-scale-in rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-overlay)] p-1 shadow-[var(--elev-lg)]"
+          className="fixed z-50 min-w-[210px] animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
           style={{ top: contextMenu.y, left: contextMenu.x }}
           onClick={(e) => e.stopPropagation()}
         >
@@ -414,7 +422,7 @@ export default function DirectChatsSidebar({ className }: { className?: string }
             type="button"
             role="menuitem"
             onClick={() => handleClearChat(contextMenu.roomId)}
-            className="flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-3 py-2 text-[0.8125rem] font-medium text-[var(--error)] transition-colors hover:bg-[var(--error-muted)]"
+            className="flex w-full items-center gap-3.5 px-4 py-2.5 text-sm text-[var(--error)] transition-colors hover:bg-[var(--nav-hover)]"
           >
             <Trash2 size={14} />
             Delete conversation
@@ -443,9 +451,9 @@ function ChatItem({
       onClick={onOpen}
       onContextMenu={onContextMenu}
       aria-current={isActive ? "page" : undefined}
-      className={cn("group relative flex items-center gap-3 rounded-[var(--radius-md)] px-2.5 py-2.5 transition-colors", isActive ? "bg-[var(--bg-subtle)]" : "hover:bg-[var(--tint-2)]")}
+      className={cn("group relative flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors", isActive ? "bg-[var(--nav-active)]" : "hover:bg-[var(--nav-hover)]")}
     >
-      <Avatar name={chat.otherUser.name} src={chat.otherUser.avatar_url} size={40} online={isOnline} />
+      <Avatar name={chat.otherUser.name} src={chat.otherUser.avatar_url} size={48} online={isOnline} />
 
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
@@ -461,7 +469,7 @@ function ChatItem({
             {chat.lastMessage ? previewOf(chat.lastMessage.content) : "No messages yet"}
           </span>
           {unread ? (
-            <span className="tabular flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[var(--highlight)] px-1.5 text-xs font-bold text-[var(--highlight-fg)]">
+            <span className="tabular flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--highlight)] px-1.5 text-xs font-semibold text-[var(--highlight-fg)]">
               {chat.unreadCount}
             </span>
           ) : (

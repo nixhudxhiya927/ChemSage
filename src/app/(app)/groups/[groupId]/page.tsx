@@ -237,7 +237,7 @@ export default function GroupChatPage() {
   if (loading || !profile) return <LoadingCard />;
 
   return (
-    <div className="mx-auto flex h-shell w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)]">
+    <div className="flex h-full w-full overflow-hidden bg-[var(--bg-sheet)]">
       
       {/* LEFT SIDEBAR: Channels & Navigation */}
       <nav className="flex w-64 shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-raised)] hidden md:flex">

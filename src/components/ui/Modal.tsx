@@ -70,8 +70,8 @@ export function Modal({ open, onClose, children, title, titleIcon, maxWidth = "m
         className={cn(
           "relative max-h-[88dvh] w-full overflow-y-auto border border-[var(--border-default)] bg-[var(--bg-overlay)] shadow-[var(--elev-lg)] outline-none",
           sheet
-            ? "animate-sheet-up rounded-t-[var(--radius-xl)] pb-safe sm:animate-scale-in sm:rounded-[var(--radius-xl)] sm:pb-0"
-            : "animate-scale-in rounded-[var(--radius-xl)]",
+            ? "animate-sheet-up rounded-t-[var(--radius-2xl)] pb-safe sm:animate-scale-in sm:rounded-[var(--radius-2xl)] sm:pb-0"
+            : "animate-scale-in rounded-[var(--radius-2xl)]",
           maxWidth === "sm" && "sm:max-w-sm",
           maxWidth === "md" && "sm:max-w-md",
           maxWidth === "lg" && "sm:max-w-lg",

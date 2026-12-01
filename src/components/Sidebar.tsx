@@ -2,159 +2,159 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, PanelLeftClose, PanelLeftOpen, Shield } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CalendarPlus, FolderUp, ListPlus, MessageSquarePlus, Plus, Shield, UserPlus, type LucideIcon } from "lucide-react";
 import { isNavItemActive, navGroups, navItems, type NavItem } from "./navItems";
-import { LogoMark, Wordmark } from "@/components/brand/Logo";
-import { Avatar } from "@/components/ui/Avatar";
+import { requestNew } from "@/lib/intent";
 import { useAuth } from "@/providers/AuthProvider";
 import { cn } from "@/lib/utils";
 
-const COLLAPSE_KEY = "chemsage-sidebar-collapsed";
+const NEW_ACTIONS: Array<{ label: string; href: string; icon: LucideIcon }> = [
+  { label: "Upload notes", href: "/vault", icon: FolderUp },
+  { label: "Add a task", href: "/tasks", icon: ListPlus },
+  { label: "Add a class", href: "/schedule", icon: CalendarPlus },
+  { label: "New message", href: "/hub", icon: MessageSquarePlus },
+  { label: "Create a circle", href: "/groups", icon: UserPlus },
+];
 
-const rowBase =
-  "flex h-10 items-center gap-3 rounded-[var(--radius-md)] text-[0.9375rem] transition-colors duration-[var(--duration-default)]";
-
-function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+/**
+ * Google-style navigation. Expanded, it is a drawer of pill-shaped rows;
+ * collapsed, it becomes a rail of icons with short labels underneath.
+ */
+export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
-  const isActive = isNavItemActive(pathname, item.href);
+  const { profile } = useAuth();
+
+  return (
+    <nav aria-label="Workspace" className={cn("flex h-full flex-col overflow-y-auto pb-4", collapsed ? "w-20 items-center px-2" : "w-64 px-3")}>
+      <NewButton collapsed={collapsed} onNavigate={onNavigate} />
+
+      <div className={cn("mt-4 w-full", collapsed ? "space-y-3" : "")}>
+        {navGroups.map((group, index) => (
+          <ul key={group} aria-label={group} className={cn(collapsed ? "space-y-3" : "space-y-0.5", !collapsed && index > 0 && "mt-4")}>
+            {navItems
+              .filter((item) => item.group === group)
+              .map((item) => (
+                <li key={item.key}>
+                  <NavRow item={item} active={isNavItemActive(pathname, item.href)} collapsed={collapsed} onNavigate={onNavigate} />
+                </li>
+              ))}
+          </ul>
+        ))}
+
+        {profile?.role === "admin" ? (
+          <ul className={cn(collapsed ? "mt-3" : "mt-4")}>
+            <li>
+              <NavRow
+                item={{ key: "dashboard", name: "Admin", short: "Admin", href: "/admin", icon: Shield, color: "", group: "Workspace", blurb: "" }}
+                active={pathname.startsWith("/admin")}
+                collapsed={collapsed}
+                onNavigate={onNavigate}
+              />
+            </li>
+          </ul>
+        ) : null}
+      </div>
+    </nav>
+  );
+}
+
+function NavRow({ item, active, collapsed, onNavigate }: { item: NavItem; active: boolean; collapsed: boolean; onNavigate?: () => void }) {
+  if (collapsed) {
+    // Rail: the active pill sits behind the icon, the label sits underneath
+    return (
+      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="group flex flex-col items-center gap-1">
+        <span
+          className={cn(
+            "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
+            active ? "bg-[var(--nav-active)] text-[var(--fg-default)]" : "text-[var(--fg-muted)] group-hover:bg-[var(--nav-hover)] group-hover:text-[var(--fg-default)]",
+          )}
+        >
+          <item.icon size={20} strokeWidth={active ? 2.3 : 1.8} />
+        </span>
+        <span className={cn("text-xs", active ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-muted)]")}>{item.short}</span>
+      </Link>
+    );
+  }
 
   return (
     <Link
       href={item.href}
-      title={collapsed ? item.name : undefined}
-      aria-current={isActive ? "page" : undefined}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        rowBase,
-        collapsed ? "justify-center" : "px-3",
-        isActive
-          ? "bg-[var(--bg-subtle)] font-medium text-[var(--fg-default)]"
-          : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
+        "flex h-11 items-center gap-4 rounded-full px-4 text-[0.9375rem] transition-colors",
+        active
+          ? "bg-[var(--nav-active)] font-semibold text-[var(--fg-default)]"
+          : "text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
       )}
     >
-      <item.icon size={18} strokeWidth={isActive ? 2.1 : 1.7} className="shrink-0" />
-      {!collapsed && <span className="truncate">{item.name}</span>}
+      <item.icon size={20} strokeWidth={active ? 2.3 : 1.8} className="shrink-0" />
+      <span className="truncate">{item.name}</span>
     </Link>
   );
 }
 
-export function Sidebar() {
+/** Drive-style "New" button: one place to start anything. */
+function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const { profile, signOut } = useAuth();
-  // The shell only renders on the client (after the auth check), so storage is available here
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return window.localStorage.getItem(COLLAPSE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
-  const toggle = () => {
-    setCollapsed((current) => {
-      const next = !current;
-      try {
-        window.localStorage.setItem(COLLAPSE_KEY, next ? "1" : "0");
-      } catch {
-        // Not persisted; fine.
-      }
-      return next;
-    });
-  };
-
-  const adminActive = pathname.startsWith("/admin");
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   return (
-    <aside
-      className={cn(
-        "hidden h-dvh shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--bg-base)] transition-[width] duration-[var(--duration-medium)] ease-out md:flex",
-        collapsed ? "w-[var(--sidebar-compact)]" : "w-[var(--sidebar-width)]",
-      )}
-    >
-      <div className={cn("flex h-[var(--topbar-h)] shrink-0 items-center", collapsed ? "justify-center" : "justify-between pl-5 pr-3")}>
-        {!collapsed && (
-          <Link href="/dashboard" className="flex items-center gap-2.5 rounded-[var(--radius-md)]" aria-label="ChemSAGE dashboard">
-            <LogoMark size={24} />
-            <Wordmark />
-          </Link>
+    <div ref={wrapRef} className={cn("relative pt-1", collapsed ? "" : "px-1")}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="New"
+        className={cn(
+          "flex items-center gap-3 rounded-[16px] bg-[var(--bg-sheet)] font-medium text-[var(--fg-default)] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_2px_6px_rgba(0,0,0,0.08)] transition-shadow hover:shadow-[0_2px_4px_rgba(0,0,0,0.14),0_6px_14px_rgba(0,0,0,0.12)] dark:shadow-none dark:ring-1 dark:ring-[var(--border-strong)]",
+          collapsed ? "h-14 w-14 justify-center" : "h-14 pl-5 pr-7 text-[0.9375rem]",
         )}
-        <button
-          type="button"
-          onClick={toggle}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
+      >
+        <Plus size={22} strokeWidth={2} />
+        {!collapsed && "New"}
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-50 mt-2 w-60 animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
         >
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-        </button>
-      </div>
-
-      {/* Groups are separated by space alone */}
-      <nav aria-label="Workspace" className={cn("flex-1 overflow-y-auto pb-4 pt-4", collapsed ? "px-3" : "px-4")}>
-        {navGroups.map((group, index) => (
-          <ul key={group} aria-label={group} className={cn("space-y-1", index > 0 && "mt-6")}>
-            {navItems.filter((item) => item.group === group).map((item) => (
-              <li key={item.key}>
-                <NavLink item={item} collapsed={collapsed} />
-              </li>
-            ))}
-          </ul>
-        ))}
-      </nav>
-
-      <div className={cn("shrink-0 space-y-1 border-t border-[var(--border-default)] py-4", collapsed ? "px-3" : "px-4")}>
-        {profile?.role === "admin" ? (
-          <Link
-            href="/admin"
-            title={collapsed ? "Admin" : undefined}
-            aria-current={adminActive ? "page" : undefined}
-            className={cn(
-              rowBase,
-              collapsed ? "justify-center" : "px-3",
-              adminActive
-                ? "bg-[var(--bg-subtle)] font-medium text-[var(--fg-default)]"
-                : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
-            )}
-          >
-            <Shield size={18} strokeWidth={adminActive ? 2.1 : 1.7} className="shrink-0" />
-            {!collapsed && "Admin"}
-          </Link>
-        ) : null}
-
-        {profile && (
-          <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
-            <Link
-              href={`/profile/${profile.id}`}
-              title={collapsed ? "Your profile" : undefined}
-              className={cn(
-                "flex min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-md)] transition-colors hover:bg-[var(--bg-subtle)]",
-                collapsed ? "justify-center p-1" : "px-2 py-2",
-              )}
-            >
-              <Avatar name={profile.name} src={profile.avatar_url} size={32} />
-              {!collapsed && (
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium leading-tight text-[var(--fg-default)]">{profile.name}</span>
-                  <span className="block truncate text-[0.8125rem] leading-tight text-[var(--fg-faint)]">{profile.roll_no}</span>
-                </span>
-              )}
-            </Link>
+          {NEW_ACTIONS.map((action) => (
             <button
+              key={action.href}
               type="button"
-              onClick={async () => {
-                await signOut();
-                router.push("/");
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onNavigate?.();
+                requestNew(action.href, router.push);
               }}
-              aria-label="Sign out"
-              title="Sign out"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
+              className="flex w-full items-center gap-4 px-5 py-3 text-left text-[0.9375rem] text-[var(--fg-default)] transition-colors hover:bg-[var(--nav-hover)]"
             >
-              <LogOut size={17} />
+              <action.icon size={19} className="text-[var(--fg-muted)]" />
+              {action.label}
             </button>
-          </div>
-        )}
-      </div>
-    </aside>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

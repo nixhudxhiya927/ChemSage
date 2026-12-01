@@ -16,6 +16,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { createClientComponentClient } from "@/lib/supabase";
 import { cn, describeDue } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
+import { useNewIntent } from "@/lib/intent";
 
 type Status = "Pending" | "In Progress" | "Completed";
 type Priority = "High" | "Medium" | "Low";
@@ -76,6 +77,8 @@ export default function TaskBoardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+
+  useNewIntent(() => document.getElementById("new-task")?.focus());
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),

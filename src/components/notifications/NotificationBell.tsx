@@ -101,18 +101,18 @@ export function NotificationBell() {
         type="button"
         onClick={toggleOpen}
         className={cn(
-          "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors",
+          "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
           isOpen
-            ? "bg-[var(--bg-subtle)] text-[var(--fg-default)]"
-            : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
+            ? "bg-[var(--nav-active)] text-[var(--fg-default)]"
+            : "text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
         )}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
       >
-        <Bell size={18} />
+        <Bell size={20} />
         {unreadCount > 0 ? (
-          <span className="tabular absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-xs font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
+          <span className="tabular absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-xs font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         ) : null}

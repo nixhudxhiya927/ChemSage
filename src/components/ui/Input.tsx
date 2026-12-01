@@ -2,7 +2,7 @@ import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 
 const fieldBase =
-  "w-full rounded-[var(--radius-md)] border bg-[var(--bg-base)] px-3.5 py-2.5 text-[0.9375rem] text-[var(--fg-default)] outline-none transition-[border-color,box-shadow] duration-[var(--duration-default)] placeholder:font-normal placeholder:text-[var(--fg-faint)] disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full rounded-[var(--radius-md)] border bg-transparent px-4 py-2.5 text-[0.9375rem] text-[var(--fg-default)] outline-none transition-[border-color,box-shadow] duration-[var(--duration-default)] placeholder:font-normal placeholder:text-[var(--fg-faint)] disabled:cursor-not-allowed disabled:opacity-60";
 const fieldIdle =
   "border-[var(--border-strong)] hover:border-[var(--fg-muted)] focus:border-[var(--fg-default)] focus:ring-1 focus:ring-[var(--fg-default)]";
 const fieldError = "border-[var(--error)] focus:border-[var(--error)] focus:ring-[3px] focus:ring-[var(--error-muted)]";

@@ -6,7 +6,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
 type Size = "sm" | "md" | "lg";
 
 const base =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-md)] font-medium transition-[background-color,border-color,color,transform] duration-[var(--duration-default)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-[background-color,border-color,color,transform] duration-[var(--duration-default)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
   primary: "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]",
@@ -18,9 +18,9 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-3.5 text-[0.8125rem]",
-  md: "h-10 px-4 text-sm",
-  lg: "h-12 px-6 text-[0.9375rem]",
+  sm: "h-9 px-4 text-[0.8125rem]",
+  md: "h-10 px-5 text-sm",
+  lg: "h-12 px-7 text-[0.9375rem]",
 };
 
 export function buttonClasses({
@@ -77,8 +77,8 @@ export const IconButton = forwardRef<
     ref={ref}
     type={type}
     className={cn(
-      "inline-flex shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-muted)] transition-colors disabled:pointer-events-none disabled:opacity-50",
-      size === "sm" ? "h-7 w-7" : "h-9 w-9",
+      "inline-flex shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors disabled:pointer-events-none disabled:opacity-50",
+      size === "sm" ? "h-8 w-8" : "h-10 w-10",
       tone === "danger"
         ? "hover:bg-[var(--error-muted)] hover:text-[var(--error)]"
         : "hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",

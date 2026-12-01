@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCheck, Copy, FileText, Image as ImageIcon, Link as LinkIcon, MoreHorizontal, Pencil, Trash2, Users2 } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCheck, Copy, FileText, Image as ImageIcon, Info, Link as LinkIcon, MoreVertical, Pencil, Trash2, Users2, X } from "lucide-react";
 import { useParams } from "next/navigation";
-import { ChatComposer, DaySeparator, clockTime, dayLabel } from "@/components/chat/ChatParts";
+import { toast } from "sonner";
+import { ChatComposer, DaySeparator, bubbleShape, clockTime, dayLabel } from "@/components/chat/ChatParts";
 import { Avatar } from "@/components/ui/Avatar";
 import { InlineAlert, LoadingCard, LockedScreen } from "@/components/ui/Feedback";
 import { MessageDisplay } from "@/components/ui/MessageDisplay";
@@ -14,6 +15,8 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 
 const supabase = createClientComponentClient();
+const roundButton =
+  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]";
 
 export default function DirectMessagePage() {
   const { userId: otherUserId } = useParams<{ userId: string }>();
@@ -29,6 +32,7 @@ export default function DirectMessagePage() {
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; message: ChatMessage } | null>(null);
   const [mutualRooms, setMutualRooms] = useState<Room[]>([]);
   const [sharedClasses, setSharedClasses] = useState<ScheduleEntry[]>([]);
+  const [showInfo, setShowInfo] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const roomId = profile?.id && otherUserId ? [profile.id, otherUserId].sort().join("-") : "";
@@ -62,7 +66,7 @@ export default function DirectMessagePage() {
         return;
       }
 
-      // Create the room and both memberships if this is the first contact (no-ops otherwise)
+      // Create the room and both memberships on first contact (no-ops otherwise)
       await supabase.from("rooms").insert({ id: roomId, name: `DM_${roomId}`, is_public: false, created_by: profile.id });
       await supabase.from("room_members").insert({ room_id: roomId, user_id: profile.id });
       await supabase.from("room_members").insert({ room_id: roomId, user_id: otherUserId });
@@ -164,7 +168,7 @@ export default function DirectMessagePage() {
     if (!profile?.id || !roomId) return;
 
     if (!file.type.startsWith("image/")) {
-      setError("Only images can be sent in chat. For PDFs and other files, upload to the Vault and share the link.");
+      setError("Only photos can be sent in chat. For PDFs and other files, upload to the Vault and share the link.");
       return;
     }
 
@@ -246,47 +250,52 @@ export default function DirectMessagePage() {
   const openMenu = (event: React.MouseEvent, message: ChatMessage) => {
     event.preventDefault();
     event.stopPropagation();
-    setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 200), y: Math.min(event.clientY, window.innerHeight - 150), message });
+    setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 220), y: Math.min(event.clientY, window.innerHeight - 170), message });
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-1">
+    <div className="relative flex h-full min-h-0 flex-1">
       {/* Conversation */}
-      <div className="relative flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border-default)] bg-[var(--bg-raised)] px-3">
-          <Link href="/hub" aria-label="Back to conversations" className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] md:hidden">
-            <ArrowLeft size={18} />
+      <div className="relative flex min-w-0 flex-1 flex-col bg-[var(--bg-sheet)]">
+        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-2 sm:px-3">
+          <Link href="/hub" aria-label="Back to chats" className={cn(roundButton, "md:hidden")}>
+            <ArrowLeft size={20} />
           </Link>
-          <Link href={`/profile/${otherUser.id}`} className="group flex min-w-0 items-center gap-3">
-            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={34} />
+          <button type="button" onClick={() => setShowInfo((value) => !value)} className="flex min-w-0 flex-1 items-center gap-3 rounded-full py-1 pl-1 pr-3 text-left transition-colors hover:bg-[var(--nav-hover)]">
+            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={40} />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold leading-tight text-[var(--fg-default)] group-hover:underline">{otherUser.name}</span>
-              <span className="block truncate text-xs leading-tight text-[var(--fg-muted)]">
-                {syncing ? "Connecting…" : (
-                  <>
-                    {otherUser.roll_no}, {otherUser.programme} {otherUser.batch_year}
-                  </>
-                )}
+              <span className="block truncate text-[0.9375rem] font-semibold leading-tight">{otherUser.name}</span>
+              <span className="block truncate text-[0.8125rem] leading-tight text-[var(--fg-muted)]">
+                {syncing ? "Connecting…" : `${otherUser.roll_no}, ${otherUser.programme} ${otherUser.batch_year}`}
               </span>
             </span>
-          </Link>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowInfo((value) => !value)}
+            aria-label={showInfo ? "Hide contact info" : "Contact info"}
+            aria-pressed={showInfo}
+            className={cn(roundButton, showInfo && "bg-[var(--nav-active)] text-[var(--fg-default)]")}
+          >
+            <Info size={20} />
+          </button>
         </header>
 
-        <section className="flex-1 overflow-y-auto bg-[var(--bg-inset)] px-3 py-4 sm:px-5" aria-label="Messages">
-          <InlineAlert message={error} className="mb-3" />
+        <section className="flex-1 overflow-y-auto px-3 pb-4 sm:px-6" aria-label="Messages">
+          <InlineAlert message={error} className="mt-3" />
 
           {messages.length === 0 ? (
-            <div className="mx-auto mt-8 max-w-sm text-center">
-              <Avatar name={otherUser.name} src={otherUser.avatar_url} size={64} className="mx-auto" />
-              <h2 className="text-h2 mt-4">{otherUser.name}</h2>
-              <p className="text-body mt-1.5">This is the start of your conversation with {firstName}.</p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <div className="mx-auto mt-14 max-w-sm text-center">
+              <Avatar name={otherUser.name} src={otherUser.avatar_url} size={80} className="mx-auto" />
+              <h2 className="font-display mt-4 text-xl font-semibold">{otherUser.name}</h2>
+              <p className="mt-1.5 text-[0.9375rem] text-[var(--fg-muted)]">Say hello to start your conversation with {firstName}.</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
                 {icebreakers.map((text) => (
                   <button
                     key={text}
                     type="button"
                     onClick={() => setInputText(text)}
-                    className="rounded-full border border-[var(--border-default)] bg-[var(--bg-raised)] px-3.5 py-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--fg-default)]"
+                    className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-sm transition-colors hover:bg-[var(--nav-hover)]"
                   >
                     {text}
                   </button>
@@ -296,33 +305,35 @@ export default function DirectMessagePage() {
           ) : null}
 
           {messages.map((message, index) => {
-            const isMe = message.sender_id === profile.id;
+            const mine = message.sender_id === profile.id;
             const label = dayLabel(message.created_at);
-            const showDay = index === 0 || dayLabel(messages[index - 1].created_at) !== label;
-            const grouped = !showDay && index > 0 && messages[index - 1].sender_id === message.sender_id;
+            const prev = messages[index - 1];
+            const next = messages[index + 1];
+            const showDay = !prev || dayLabel(prev.created_at) !== label;
+            const first = showDay || prev.sender_id !== message.sender_id;
+            const last = !next || next.sender_id !== message.sender_id || dayLabel(next.created_at) !== label;
 
             return (
               <Fragment key={message.id}>
                 {showDay ? <DaySeparator label={label} /> : null}
-                <article className={cn("group flex w-full items-center gap-1.5", isMe ? "justify-end" : "justify-start", grouped ? "mt-1" : "mt-3")}>
-                  {isMe ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
+                <article className={cn("group flex w-full items-center gap-1", mine ? "justify-end" : "justify-start", first ? "mt-3" : "mt-0.5")}>
+                  {mine ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
                   <div
                     className={cn(
-                      "max-w-[85%] px-3.5 py-2 text-[0.9375rem] md:max-w-[70%]",
-                      isMe
-                        ? "rounded-[var(--radius-xl)] rounded-br-[var(--radius-xs)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                        : "rounded-[var(--radius-xl)] rounded-bl-[var(--radius-xs)] border border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-default)]",
+                      "max-w-[82%] px-4 py-2.5 text-[0.9375rem] md:max-w-[65%]",
+                      bubbleShape(mine, first, last),
+                      mine ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bubble-in)] text-[var(--fg-default)]",
                     )}
                     onContextMenu={(event) => openMenu(event, message)}
                   >
                     <MessageDisplay content={message.content} />
-                    <p className={cn("mt-1 flex items-center justify-end gap-1 text-xs tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
+                    <p className={cn("-mb-0.5 mt-1 flex items-center justify-end gap-1 text-[0.6875rem] tabular", mine ? "opacity-70" : "text-[var(--fg-muted)]")}>
                       {message.is_edited ? <span>edited</span> : null}
                       <time dateTime={message.created_at}>{clockTime(message.created_at)}</time>
-                      {isMe ? <CheckCheck size={12} aria-label="Sent" /> : null}
+                      {mine ? <CheckCheck size={13} aria-label="Sent" /> : null}
                     </p>
                   </div>
-                  {!isMe ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
+                  {!mine ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
                 </article>
               </Fragment>
             );
@@ -333,14 +344,15 @@ export default function DirectMessagePage() {
         {contextMenu && (
           <div
             role="menu"
-            className="fixed z-50 min-w-[180px] animate-scale-in rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-overlay)] p-1 shadow-[var(--elev-lg)]"
+            className="fixed z-50 min-w-[200px] animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
             style={{ top: contextMenu.y, left: contextMenu.x }}
           >
             <MenuItem
               icon={Copy}
-              label="Copy text"
+              label="Copy"
               onClick={() => {
                 void navigator.clipboard.writeText(contextMenu.message.content);
+                toast("Copied to clipboard");
                 setContextMenu(null);
               }}
             />
@@ -348,7 +360,7 @@ export default function DirectMessagePage() {
               <>
                 <MenuItem
                   icon={Pencil}
-                  label="Edit message"
+                  label="Edit"
                   onClick={() => {
                     setEditingMessageId(contextMenu.message.id);
                     setInputText(contextMenu.message.content);
@@ -357,7 +369,7 @@ export default function DirectMessagePage() {
                 />
                 <MenuItem
                   icon={Trash2}
-                  label="Delete message"
+                  label="Delete"
                   danger
                   onClick={() => {
                     void handleDeleteMessage(contextMenu.message.id);
@@ -384,56 +396,68 @@ export default function DirectMessagePage() {
         />
       </div>
 
-      {/* Context column */}
-      <aside className="hidden w-72 shrink-0 overflow-y-auto border-l border-[var(--border-default)] bg-[var(--bg-raised)] 2xl:block">
-        <div className="border-b border-[var(--border-default)] p-5 text-center">
-          <Avatar name={otherUser.name} src={otherUser.avatar_url} size={72} className="mx-auto" />
-          <h2 className="text-h2 mt-3">{otherUser.name}</h2>
-          <p className="text-mono mt-1 text-[0.75rem] text-[var(--fg-muted)]">{otherUser.roll_no}</p>
-          <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
-            {otherUser.programme}, batch of {otherUser.batch_year}
-          </p>
-          <Link href={`/profile/${otherUser.id}`} className="mt-3 inline-block text-xs font-semibold text-[var(--accent)] hover:underline">
-            View profile
-          </Link>
-        </div>
+      {/* Contact info, opened from the header like WhatsApp's */}
+      {showInfo ? (
+        <aside className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-[var(--bg-sheet)] lg:static lg:w-80 lg:shrink-0 lg:border-l lg:border-[var(--border-subtle)]">
+          <div className="flex h-16 shrink-0 items-center gap-2 px-3">
+            <button type="button" onClick={() => setShowInfo(false)} aria-label="Close contact info" className={roundButton}>
+              <X size={20} />
+            </button>
+            <span className="text-[0.9375rem] font-semibold">Contact info</span>
+          </div>
 
-        <div className="space-y-6 p-4">
-          <ContextSection icon={Users2} title="Circles you share" empty="No circles in common yet.">
-            {mutualRooms.map((room) => (
-              <Link key={room.id} href={`/groups/${room.id}`} className="flex items-center gap-2.5 rounded-[var(--radius-md)] px-2 py-1.5 transition-colors hover:bg-[var(--bg-subtle)]">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--mod-groups)]/12 text-[var(--mod-groups)]">
-                  <Users2 size={13} />
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[0.8125rem] font-semibold text-[var(--fg-default)]">{room.name}</span>
-                  {room.location ? <span className="block truncate text-xs text-[var(--fg-muted)]">{room.location}</span> : null}
-                </span>
-              </Link>
-            ))}
-          </ContextSection>
+          <div className="px-6 pb-6 pt-2 text-center">
+            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={96} className="mx-auto" />
+            <h2 className="font-display mt-4 text-xl font-semibold">{otherUser.name}</h2>
+            <p className="mt-1 text-[0.9375rem] text-[var(--fg-muted)]">{otherUser.roll_no}</p>
+            <p className="text-sm text-[var(--fg-muted)]">
+              {otherUser.programme}, batch of {otherUser.batch_year}
+            </p>
+            <Link
+              href={`/profile/${otherUser.id}`}
+              className="mt-4 inline-flex rounded-full border border-[var(--border-strong)] px-5 py-2 text-sm font-medium transition-colors hover:bg-[var(--nav-hover)]"
+            >
+              View profile
+            </Link>
+          </div>
 
-          <ContextSection icon={BookOpen} title="Classes you share" empty="No classes in common on your timetables.">
-            {sharedClasses.map((cls) => (
-              <div key={cls.id} className="rounded-[var(--radius-md)] px-2 py-1.5">
-                <p className="truncate text-[0.8125rem] font-semibold text-[var(--fg-default)]">{cls.subject}</p>
-                <p className="truncate text-xs text-[var(--fg-muted)]">{cls.type}</p>
-              </div>
-            ))}
-          </ContextSection>
+          <div className="space-y-2 px-3 pb-6">
+            <InfoGroup icon={Users2} title="Circles in common" empty="No circles in common yet.">
+              {mutualRooms.map((room) => (
+                <Link key={room.id} href={`/groups/${room.id}`} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)]">
+                    <Users2 size={17} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">{room.name}</span>
+                    {room.location ? <span className="block truncate text-[0.8125rem] text-[var(--fg-muted)]">{room.location}</span> : null}
+                  </span>
+                </Link>
+              ))}
+            </InfoGroup>
 
-          <ContextSection icon={LinkIcon} title="Shared links" empty="No links shared yet.">
-            {attachments.map((item) => (
-              <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-2.5 rounded-[var(--radius-md)] px-2 py-1.5 transition-colors hover:bg-[var(--bg-subtle)]">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--info-muted)] text-[var(--info)]">
-                  {item.type === "pdf" ? <FileText size={13} /> : item.type === "image" ? <ImageIcon size={13} /> : <LinkIcon size={13} />}
-                </span>
-                <span className="truncate text-xs font-semibold text-[var(--fg-default)]">{item.title}</span>
-              </a>
-            ))}
-          </ContextSection>
-        </div>
-      </aside>
+            <InfoGroup icon={BookOpen} title="Classes in common" empty="No classes in common on your timetables.">
+              {sharedClasses.map((cls) => (
+                <div key={cls.id} className="px-3 py-2">
+                  <p className="truncate text-sm font-medium">{cls.subject}</p>
+                  <p className="truncate text-[0.8125rem] text-[var(--fg-muted)]">{cls.type}</p>
+                </div>
+              ))}
+            </InfoGroup>
+
+            <InfoGroup icon={LinkIcon} title="Links and photos" empty="Nothing shared yet.">
+              {attachments.map((item) => (
+                <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)]">
+                    {item.type === "pdf" ? <FileText size={16} /> : item.type === "image" ? <ImageIcon size={16} /> : <LinkIcon size={16} />}
+                  </span>
+                  <span className="truncate text-sm font-medium">{item.title}</span>
+                </a>
+              ))}
+            </InfoGroup>
+          </div>
+        </aside>
+      ) : null}
     </div>
   );
 }
@@ -445,9 +469,9 @@ function MessageMenuButton({ onClick }: { onClick: (event: React.MouseEvent) => 
       type="button"
       onClick={onClick}
       aria-label="Message actions"
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] opacity-0 transition-opacity hover:bg-[var(--tint-3)] hover:text-[var(--fg-default)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--fg-faint)] opacity-0 transition-opacity hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
     >
-      <MoreHorizontal size={15} />
+      <MoreVertical size={16} />
     </button>
   );
 }
@@ -459,24 +483,24 @@ function MenuItem({ icon: Icon, label, onClick, danger }: { icon: typeof Copy; l
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-[var(--radius-md)] px-3 py-2 text-left text-[0.8125rem] font-medium transition-colors",
-        danger ? "text-[var(--error)] hover:bg-[var(--error-muted)]" : "text-[var(--fg-default)] hover:bg-[var(--bg-subtle)]",
+        "flex w-full items-center gap-3.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-[var(--nav-hover)]",
+        danger ? "text-[var(--error)]" : "text-[var(--fg-default)]",
       )}
     >
-      <Icon size={14} />
+      <Icon size={17} className={danger ? "" : "text-[var(--fg-muted)]"} />
       {label}
     </button>
   );
 }
 
-function ContextSection({ icon: Icon, title, empty, children }: { icon: typeof Copy; title: string; empty: string; children: React.ReactNode }) {
+function InfoGroup({ icon: Icon, title, empty, children }: { icon: typeof Copy; title: string; empty: string; children: React.ReactNode }) {
   const items = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
   return (
-    <section>
-      <h3 className="text-overline mb-2 flex items-center gap-1.5 px-2 text-xs text-[var(--fg-faint)]">
-        <Icon size={12} /> {title}
+    <section className="rounded-[var(--radius-xl)] bg-[var(--bg-canvas)] p-2">
+      <h3 className="flex items-center gap-2 px-3 pb-1 pt-2 text-sm font-medium text-[var(--fg-muted)]">
+        <Icon size={15} /> {title}
       </h3>
-      {items.length === 0 ? <p className="px-2 text-xs text-[var(--fg-faint)]">{empty}</p> : <div className="space-y-0.5">{children}</div>}
+      {items.length === 0 ? <p className="px-3 pb-2 text-sm text-[var(--fg-faint)]">{empty}</p> : <div>{children}</div>}
     </section>
   );
 }

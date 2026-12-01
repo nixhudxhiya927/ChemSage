@@ -30,6 +30,7 @@ import { createClientComponentClient } from "@/lib/supabase";
 import type { ResourceItem, Profile, Folder as FolderType, Comment as CommentType, ResourceVersion } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
+import { useNewIntent } from "@/lib/intent";
 
 const categories = ["All", "Notes", "Lab Reports", "Assignments", "References", "Books", "Faculty Material"] as const;
 type Category = (typeof categories)[number];
@@ -985,6 +986,7 @@ export default function StudyVaultPage() {
 
   // Modals
   const [showUploadModal, setShowUploadModal] = useState(false);
+  useNewIntent(() => setShowUploadModal(true));
   const [showFolderModal, setShowFolderModal] = useState(false);
   const [editingResource, setEditingResource] = useState<ResourceItem | null>(null);
   const [replacingResource, setReplacingResource] = useState<ResourceItem | null>(null);

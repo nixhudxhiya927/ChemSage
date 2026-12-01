@@ -13,6 +13,7 @@ import { createClientComponentClient } from "@/lib/supabase";
 import type { Room } from "@/lib/types";
 import { slugify, cn } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
+import { useNewIntent } from "@/lib/intent";
 
 const supabase = createClientComponentClient();
 
@@ -23,6 +24,7 @@ export default function SynergyGroupsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  useNewIntent(() => setShowCreate(true));
   const [newGroupName, setNewGroupName] = useState("");
   const [newLocation, setNewLocation] = useState("");
   const [newContactInfo, setNewContactInfo] = useState("");
