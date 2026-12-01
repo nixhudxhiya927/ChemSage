@@ -40,42 +40,42 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1">Platform Analytics</h2>
-        <p className="text-sm text-[var(--muted)]">Insights into user engagement and resource utilization.</p>
+        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Platform Analytics</h2>
+        <p className="text-sm text-[var(--fg-muted)]">Insights into user engagement and resource utilization.</p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-6">
         
         {/* Top Contributors */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
           <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--warning-muted)] border border-[var(--warning-border)] text-[var(--warning)]">
               <Trophy size={20} />
             </div>
             <div>
-              <h3 className="font-bold text-white">Top Contributors</h3>
-              <p className="text-xs text-[var(--muted)]">Users with the most uploads</p>
+              <h3 className="font-bold text-[var(--fg-default)]">Top Contributors</h3>
+              <p className="text-xs text-[var(--fg-muted)]">Users with the most uploads</p>
             </div>
           </div>
           
           <div className="space-y-4">
             {topContributors.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No data available.</p>
+              <p className="text-sm text-[var(--fg-muted)]">No data available.</p>
             ) : (
               topContributors.map((item, index) => (
                 <div key={item.user!.id} className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-white">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-base)] border border-[var(--border-default)] text-xs font-bold text-[var(--fg-default)]">
                       {index + 1}
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-white">{item.user!.name}</p>
-                      <p className="text-xs text-[var(--muted)]">{item.user!.programme} '{item.user!.batch_year.toString().slice(2)}</p>
+                      <p className="text-sm font-bold text-[var(--fg-default)]">{item.user!.name}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">{item.user!.programme} '{item.user!.batch_year.toString().slice(2)}</p>
                     </div>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-bold text-[var(--accent)]">{item.count}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Uploads</p>
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Uploads</p>
                   </div>
                 </div>
               ))
@@ -84,33 +84,33 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
         </div>
 
         {/* Most Downloaded */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
           <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--info-muted)] border border-[var(--info-border)] text-[var(--info)]">
               <Download size={20} />
             </div>
             <div>
-              <h3 className="font-bold text-white">Most Downloaded</h3>
-              <p className="text-xs text-[var(--muted)]">Highest engagement files</p>
+              <h3 className="font-bold text-[var(--fg-default)]">Most Downloaded</h3>
+              <p className="text-xs text-[var(--fg-muted)]">Highest engagement files</p>
             </div>
           </div>
           
           <div className="space-y-4">
             {topDownloads.length === 0 || topDownloads.every(d => d.downloads === 0) ? (
-              <p className="text-sm text-[var(--muted)]">No download data available.</p>
+              <p className="text-sm text-[var(--fg-muted)]">No download data available.</p>
             ) : (
               topDownloads.map((item, index) => (
                 <div key={item.id} className="flex items-center justify-between">
                   <div className="flex items-center gap-3 max-w-[70%]">
-                    <FileBox size={16} className="text-[var(--muted)] shrink-0" />
+                    <FileBox size={16} className="text-[var(--fg-muted)] shrink-0" />
                     <div className="truncate">
-                      <p className="text-sm font-bold text-white truncate">{item.title}</p>
-                      <p className="text-xs text-[var(--muted)]">{item.type}</p>
+                      <p className="text-sm font-bold text-[var(--fg-default)] truncate">{item.title}</p>
+                      <p className="text-xs text-[var(--fg-muted)]">{item.type}</p>
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-bold text-white">{item.downloads}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted)]">Downloads</p>
+                    <p className="text-sm font-bold text-[var(--fg-default)]">{item.downloads}</p>
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--fg-muted)]">Downloads</p>
                   </div>
                 </div>
               ))
@@ -119,25 +119,25 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
         </div>
 
         {/* Study Circles */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
           <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--mod-hub)]/10 border border-[var(--mod-hub)]/25 text-[var(--mod-hub)]">
               <MessageSquare size={20} />
             </div>
             <div>
-              <h3 className="font-bold text-white">Study Circles</h3>
-              <p className="text-xs text-[var(--muted)]">Active collaborative rooms</p>
+              <h3 className="font-bold text-[var(--fg-default)]">Study Circles</h3>
+              <p className="text-xs text-[var(--fg-muted)]">Active collaborative rooms</p>
             </div>
           </div>
           
           <div className="space-y-4">
             {rooms.length === 0 ? (
-              <p className="text-sm text-[var(--muted)]">No study circles created.</p>
+              <p className="text-sm text-[var(--fg-muted)]">No study circles created.</p>
             ) : (
               rooms.slice(0, 5).map((room) => (
-                <div key={room.id} className="flex flex-col border-b border-[var(--border)] pb-3 last:border-0 last:pb-0">
-                  <p className="text-sm font-bold text-white">{room.name}</p>
-                  <p className="text-xs text-[var(--muted)] truncate mt-0.5">{room.description || "No description"}</p>
+                <div key={room.id} className="flex flex-col border-b border-[var(--border-default)] pb-3 last:border-0 last:pb-0">
+                  <p className="text-sm font-bold text-[var(--fg-default)]">{room.name}</p>
+                  <p className="text-xs text-[var(--fg-muted)] truncate mt-0.5">{room.description || "No description"}</p>
                 </div>
               ))
             )}
@@ -145,19 +145,19 @@ export default function AnalyticsSection({ profiles, resources, papers, rooms }:
         </div>
 
         {/* System Activity (Mocked graph area) */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 flex flex-col">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6 flex flex-col">
           <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--success-muted)] border border-[var(--success-border)] text-[var(--success)]">
               <Activity size={20} />
             </div>
             <div>
-              <h3 className="font-bold text-white">Weekly Activity</h3>
-              <p className="text-xs text-[var(--muted)]">Uploads and logins past 7 days</p>
+              <h3 className="font-bold text-[var(--fg-default)]">Weekly Activity</h3>
+              <p className="text-xs text-[var(--fg-muted)]">Uploads and logins past 7 days</p>
             </div>
           </div>
           
-          <div className="flex-1 min-h-[150px] flex items-center justify-center border border-dashed border-[var(--border)] rounded-lg bg-[var(--background)]">
-            <p className="text-xs text-[var(--muted)]">Chart integration pending</p>
+          <div className="flex-1 min-h-[150px] flex items-center justify-center border border-dashed border-[var(--border-default)] rounded-lg bg-[var(--bg-base)]">
+            <p className="text-xs text-[var(--fg-muted)]">Chart integration pending</p>
           </div>
         </div>
         

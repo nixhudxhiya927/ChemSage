@@ -92,7 +92,7 @@ export default function SynergyGroupsPage() {
         title="Study Circles"
         description="Discover topics, connect with peers, and collaborate in dedicated community spaces."
         profile={profile}
-        action={<button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] px-4 py-2 text-[0.8125rem] font-bold text-black transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.98]"><Plus size={16} /> Create Community</button>}
+        action={<button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] px-4 py-2 text-[0.8125rem] font-bold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.98]"><Plus size={16} /> Create Community</button>}
       />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_var(--panel-width)]">
@@ -210,7 +210,7 @@ export default function SynergyGroupsPage() {
           <Textarea value={newContactInfo} onChange={(e) => setNewContactInfo(e.target.value)} placeholder="Short description" className="h-20" />
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={() => setShowCreate(false)} className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] py-2.5 text-[0.8125rem] font-bold text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]">Cancel</button>
-            <button type="submit" disabled={creating} className="w-full rounded-[var(--radius-md)] bg-[var(--accent)] py-2.5 text-[0.8125rem] font-bold text-black transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60 active:scale-[0.98]">{creating ? "Creating..." : "Create"}</button>
+            <button type="submit" disabled={creating} className="w-full rounded-[var(--radius-md)] bg-[var(--accent)] py-2.5 text-[0.8125rem] font-bold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60 active:scale-[0.98]">{creating ? "Creating..." : "Create"}</button>
           </div>
         </form>
       </Modal>
@@ -249,7 +249,7 @@ function CommunityCard({
           <h3 className="text-h2 truncate group-hover:text-[var(--accent)] transition-colors">{room.name}</h3>
           <Badge variant="neutral" className="mt-1.5">{room.category || "General"}</Badge>
         </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--fg-faint)] group-hover:bg-[var(--accent)] group-hover:text-black transition-colors">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--fg-faint)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition-colors">
           <Users2 size={16} />
         </div>
       </div>
@@ -279,7 +279,7 @@ function CommunityCard({
               Enter
             </Link>
           ) : (
-            <button onClick={onJoin} className="rounded-[var(--radius-md)] bg-[var(--accent)] px-5 py-1.5 text-caption font-bold text-black hover:bg-[var(--accent-hover)] transition-all active:scale-[0.98]">
+            <button onClick={onJoin} className="rounded-[var(--radius-md)] bg-[var(--accent)] px-5 py-1.5 text-caption font-bold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-all active:scale-[0.98]">
               Join
             </button>
           )}

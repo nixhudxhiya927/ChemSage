@@ -1,7 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isSupabaseConfigured } from "@/lib/env";
 
 export async function proxy(request: NextRequest) {
+  // Demo mode: there is no backend to authenticate against and no real data to
+  // protect, so the client-side route gates (which read the demo session) decide.
+  if (!isSupabaseConfigured()) {
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -64,7 +71,7 @@ export async function proxy(request: NextRequest) {
 
   // Redirect authenticated users away from auth pages to their default workspace
   if (user && isAuthRoute) {
-    return applyCookies(NextResponse.redirect(new URL("/vault", request.url)));
+    return applyCookies(NextResponse.redirect(new URL("/dashboard", request.url)));
   }
 
   return supabaseResponse;

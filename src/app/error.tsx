@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { AlertTriangle, RefreshCcw } from "lucide-react";
+import { Button, ButtonLink } from "@/components/ui/Button";
 
 export default function ErrorBoundary({
   error,
@@ -15,26 +17,28 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--background)] p-6">
-      <div className="w-full max-w-md border border-red-900 bg-[var(--surface)] p-8 text-center">
-        <div className="mb-6 flex justify-center">
-          <div className="border border-red-800 bg-red-950/30 p-4 text-red-500">
-            <AlertTriangle size={48} strokeWidth={2.5} />
-          </div>
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-base)] p-6">
+      <div className="w-full max-w-md text-center">
+        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--error-border)] bg-[var(--error-muted)] text-[var(--error)]">
+          <AlertTriangle size={22} />
         </div>
-        <h2 className="mb-3 font-mono text-2xl font-bold tracking-tight text-white">
-          {`> error_caught`}
-        </h2>
-        <p className="mb-8 text-sm leading-relaxed text-[var(--muted)]">
+        <p className="text-overline mb-2 text-[var(--error)]">Something went wrong</p>
+        <h1 className="text-h1">This page didn&apos;t load</h1>
+        <p className="text-body mx-auto mt-3 max-w-sm">
           {error.message || "An unexpected error occurred while loading this page."}
         </p>
-        <button
-          onClick={() => reset()}
-          className="group flex w-full items-center justify-center gap-2 border border-[var(--accent)] bg-[var(--accent)] px-4 py-3.5 font-mono font-bold text-black transition-all active:scale-95"
-        >
-          <RefreshCcw size={18} className="transition-transform group-hover:-rotate-90" />
-          retry()
-        </button>
+        {error.digest ? <p className="text-mono mt-2 text-[0.6875rem] text-[var(--fg-faint)]">Reference: {error.digest}</p> : null}
+        <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+          <Button size="lg" onClick={() => reset()}>
+            <RefreshCcw size={16} /> Try again
+          </Button>
+          <ButtonLink href="/dashboard" variant="secondary" size="lg">
+            Go to dashboard
+          </ButtonLink>
+        </div>
+        <p className="mt-6 text-xs text-[var(--fg-faint)]">
+          Still stuck? <Link href="/" className="font-semibold text-[var(--accent)] hover:underline">Return to the home page</Link>.
+        </p>
       </div>
     </div>
   );

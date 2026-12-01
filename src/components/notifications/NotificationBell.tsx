@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Bell, BellDot } from "lucide-react";
+import { Bell } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 import { NotificationPortal } from "./NotificationPortal";
 import type { AppNotification } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export function NotificationBell() {
   const { profile } = useAuth();
@@ -97,23 +98,24 @@ export function NotificationBell() {
     <>
       <button
         ref={buttonRef}
+        type="button"
         onClick={toggleOpen}
-        className={`relative flex h-9 w-9 items-center justify-center rounded-lg border transition-all active:scale-95 ${
-          isOpen 
-            ? "border-[var(--border)] bg-[var(--surface)] text-white" 
-            : "border-transparent text-[var(--muted)] hover:border-[var(--border)] hover:bg-[var(--surface-soft)] hover:text-white"
-        }`}
-        aria-label="Notifications"
-        aria-expanded={isOpen}
-      >
-        {unreadCount > 0 ? (
-          <>
-            <BellDot size={20} className={isOpen ? "text-white" : "text-[var(--accent)]"} />
-            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[var(--accent)] shadow-[0_0_8px_var(--accent)] animate-pulse" />
-          </>
-        ) : (
-          <Bell size={20} />
+        className={cn(
+          "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)] transition-colors",
+          isOpen
+            ? "bg-[var(--bg-subtle)] text-[var(--fg-default)]"
+            : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
         )}
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+      >
+        <Bell size={18} />
+        {unreadCount > 0 ? (
+          <span className="tabular absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-[0.625rem] font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
+        ) : null}
       </button>
 
       <NotificationPortal

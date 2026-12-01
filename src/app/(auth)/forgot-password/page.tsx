@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, ArrowLeft, CheckCircle2, KeyRound } from "lucide-react";
-import { createClientComponentClient } from "@/lib/supabase";
-import { isSmailEmail, normalizeEmail } from "@/lib/rollno";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
+import { Button, ButtonLink } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/Feedback";
+import { fieldClasses } from "@/components/ui/Input";
+import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
+import { isSmailEmail, normalizeEmail } from "@/lib/rollno";
 
 const supabase = createClientComponentClient();
-
-const inputClasses = "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-white placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none transition-colors";
+const CODE_LENGTH = 6;
 
 export default function ForgotPasswordPage() {
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState(Array(6).fill(""));
+  const [otp, setOtp] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [timer, setTimer] = useState(60);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,262 +30,233 @@ export default function ForgotPasswordPage() {
     return () => clearInterval(interval);
   }, [step, timer]);
 
+  useEffect(() => {
+    if (step === 2) inputsRef.current[0]?.focus();
+  }, [step]);
+
   const otpValue = useMemo(() => otp.join(""), [otp]);
 
   const sendOtp = async () => {
     const normalizedEmail = normalizeEmail(email);
     if (!isSmailEmail(normalizedEmail)) {
-      throw new Error("Please enter your IITM smail address or a valid roll number.");
+      throw new Error("Enter your IITM smail address or a valid roll number.");
     }
     const { error: otpError } = await supabase.auth.resetPasswordForEmail(normalizedEmail);
     if (otpError) throw otpError;
   };
 
-  return (
-    <div className="relative w-full max-w-sm animate-fade-in overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--background)] shadow-2xl">
-      <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="h-3 w-3 rounded-full bg-red-500/20 border border-red-500/50" />
-          <div className="h-3 w-3 rounded-full bg-yellow-500/20 border border-yellow-500/50" />
-          <div className="h-3 w-3 rounded-full bg-green-500/20 border border-green-500/50" />
+  /** Runs a step's async work with shared loading and error handling. */
+  const run = async (work: () => Promise<void>, fallback: string) => {
+    setLoading(true);
+    setError(null);
+    try {
+      await work();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : fallback);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /** Fills the code boxes from `index`, so pasting the whole code works. */
+  const writeDigits = (index: number, raw: string) => {
+    const digits = raw.replace(/\D/g, "").slice(0, CODE_LENGTH - index).split("");
+    if (!digits.length) {
+      setOtp((current) => current.map((item, i) => (i === index ? "" : item)));
+      return;
+    }
+    setOtp((current) => current.map((item, i) => (i >= index && i < index + digits.length ? digits[i - index] : item)));
+    inputsRef.current[Math.min(index + digits.length, CODE_LENGTH - 1)]?.focus();
+  };
+
+  const back = () => {
+    setError(null);
+    if (step === 1) window.history.back();
+    else setStep((value) => (value - 1) as 1 | 2 | 3);
+  };
+
+  if (step === 4) {
+    return (
+      <div className="animate-scale-in text-center">
+        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--success-border)] bg-[var(--success-muted)] text-[var(--success)]">
+          <CheckCircle2 size={22} />
         </div>
-        <span className="text-xs font-semibold tracking-wider text-[var(--muted)] uppercase">Password Reset</span>
-        <div className="w-12" />
+        <h1 className="font-display text-[1.75rem] font-bold leading-tight">Password updated</h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">Your new password is set. Sign in with it to get back to the workspace.</p>
+        <ButtonLink href="/login" size="lg" block className="mt-7">
+          Go to sign in
+        </ButtonLink>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <div className="mb-6 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={back}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]"
+        >
+          <ArrowLeft size={14} /> Back
+        </button>
+        <span className="text-overline text-[0.625rem] text-[var(--fg-faint)]" aria-label={`Step ${step} of 3`}>
+          Step {step} of 3
+        </span>
       </div>
 
-      <div className="px-8 pb-8 pt-6">
-        {step < 4 ? (
-          <button onClick={() => (step === 1 ? window.history.back() : setStep((value) => (value - 1) as 1 | 2 | 3))} className="mb-6 flex items-center gap-1.5 text-sm font-medium text-[var(--muted)] transition-colors hover:text-white">
-            <ArrowLeft size={16} /> Back
-          </button>
-        ) : null}
-
-        {step === 1 ? (
-          <div className="animate-slide-up">
-            <div className="mb-8 mt-2 flex flex-col items-center text-center">
-              <div className="mb-4 rounded-full border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--muted)]">
-                <KeyRound size={28} />
-              </div>
-              <h1 className="text-2xl font-bold text-white">Forgot Password</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">Enter your registered email address to receive an OTP.</p>
-            </div>
-
-            <form
-              className="space-y-6"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setLoading(true);
-                setError(null);
-                try {
-                  await sendOtp();
-                  setStep(2);
-                  setTimer(60);
-                } catch (caught) {
-                  setError(caught instanceof Error ? caught.message : "Unable to send OTP.");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-            >
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--muted)]">Email Address</label>
-                <input type="text" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="CY25B013 or rollno@smail.iitm.ac.in" required className={inputClasses} />
-              </div>
-
-              <InlineAlert message={error} />
-
-              <button disabled={loading} type="submit" className="w-full rounded-lg border border-[var(--accent)] bg-[var(--accent)] py-3 text-sm font-bold text-black transition-colors hover:bg-[#bce600] disabled:opacity-60">
-                {loading ? "Sending OTP..." : "Send OTP"}
-              </button>
-            </form>
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="animate-slide-up">
-            <div className="mb-8 mt-2 flex flex-col items-center text-center">
-              <h1 className="text-2xl font-bold text-white">Verify OTP</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">We've sent a 6-digit code to your email.</p>
-            </div>
-
-            <form
-              className="space-y-8"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setLoading(true);
-                setError(null);
-                try {
-                  if (otpValue.length !== 6) {
-                    throw new Error("Please enter the full 6-digit OTP.");
-                  }
-                  const normalizedEmail = normalizeEmail(email);
-                  const { error: verifyError } = await supabase.auth.verifyOtp({ email: normalizedEmail, token: otpValue, type: "recovery" });
-                  if (verifyError) throw verifyError;
-                  setStep(3);
-                } catch (caught) {
-                  setError(caught instanceof Error ? caught.message : "Unable to verify OTP.");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-            >
-              <div className="flex justify-between gap-2">
-                {otp.map((digit, index) => (
-                  <input
-                    key={index}
-                    ref={(node) => {
-                      inputsRef.current[index] = node;
-                    }}
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    maxLength={1}
-                    value={digit}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/\D/g, "").slice(0, 1);
-                      setOtp((current) => current.map((item, itemIndex) => (itemIndex === index ? value : item)));
-                      if (value) inputsRef.current[index + 1]?.focus();
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Backspace" && !otp[index]) {
-                        inputsRef.current[index - 1]?.focus();
-                      }
-                    }}
-                    className="h-14 w-12 rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] text-center text-xl font-bold text-white focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-                    placeholder="0"
-                    required
-                  />
-                ))}
-              </div>
-
-              <InlineAlert message={error} />
-
-              <div className="text-center">
-                <p className="mb-1 text-sm font-medium text-[var(--muted)]">Didn't receive code?</p>
-                {timer > 0 ? (
-                  <p className="text-sm text-[var(--muted)]">Resend in 00:{timer.toString().padStart(2, "0")}</p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setLoading(true);
-                      setError(null);
-                      try {
-                        await sendOtp();
-                        setTimer(60);
-                      } catch (caught) {
-                        setError(caught instanceof Error ? caught.message : "Unable to resend OTP.");
-                      } finally {
-                        setLoading(false);
-                      }
-                    }}
-                    className="text-sm font-medium text-[var(--accent)] hover:underline"
-                  >
-                    Resend OTP
-                  </button>
-                )}
-              </div>
-
-              <button disabled={loading} type="submit" className="w-full rounded-lg border border-[var(--accent)] bg-[var(--accent)] py-3 text-sm font-bold text-black transition-colors hover:bg-[#bce600] disabled:opacity-60">
-                {loading ? "Verifying..." : "Verify"}
-              </button>
-            </form>
-          </div>
-        ) : null}
-
-        {step === 3 ? (
-          <div className="animate-slide-up">
-            <div className="mb-8 mt-2 flex flex-col items-center text-center">
-              <h1 className="text-2xl font-bold text-white">Reset Password</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">Create a strong new password for your account.</p>
-            </div>
-
-            <form
-              className="space-y-6"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setLoading(true);
-                setError(null);
-                try {
-                  if (password !== confirmPassword) {
-                    throw new Error("Passwords do not match.");
-                  }
-                  const { error: updateError } = await supabase.auth.updateUser({ password });
-                  if (updateError) throw updateError;
-                  setStep(4);
-                } catch (caught) {
-                  setError(caught instanceof Error ? caught.message : "Unable to update password.");
-                } finally {
-                  setLoading(false);
-                }
-              }}
-            >
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--muted)]">New Password</label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter new password"
-                    required
-                    className={`${inputClasses} pr-12`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((value) => !value)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-white"
-                  >
-                    {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium text-[var(--muted)]">Confirm Password</label>
-                <div className="relative">
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm new password"
-                    required
-                    className={`${inputClasses} pr-12`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword((value) => !value)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-white"
-                  >
-                    {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                  </button>
-                </div>
-              </div>
-
-              <InlineAlert message={error} />
-
-              <button disabled={loading} type="submit" className="mt-6 w-full rounded-lg border border-[var(--accent)] bg-[var(--accent)] py-3 text-sm font-bold text-black transition-colors hover:bg-[#bce600] disabled:opacity-60">
-                {loading ? "Updating..." : "Update Password"}
-              </button>
-            </form>
-          </div>
-        ) : null}
-
-        {step === 4 ? (
-          <div className="animate-scale-in py-6 text-center">
-            <div className="mb-6 flex justify-center">
-              <div className="rounded-full border border-emerald-800 bg-emerald-950/30 p-4 text-emerald-300">
-                <CheckCircle2 size={48} strokeWidth={2.5} />
-              </div>
-            </div>
-            <h2 className="mb-2 text-2xl font-bold text-white">Password Updated</h2>
-            <p className="mb-8 leading-relaxed text-[var(--muted)]">Your password has been successfully reset. You can now login.</p>
-            <Link href="/login" className="block w-full rounded-lg border border-[var(--accent)] bg-[var(--accent)] py-3 text-sm font-bold text-black transition-colors hover:bg-[#bce600]">
-              Go to Login
-            </Link>
-          </div>
-        ) : null}
+      {/* Progress through the three steps */}
+      <div aria-hidden="true" className="mb-7 grid grid-cols-3 gap-1.5">
+        {[1, 2, 3].map((n) => (
+          <span key={n} className={`h-1 rounded-full transition-colors ${n <= step ? "bg-[var(--accent)]" : "bg-[var(--tint-3)]"}`} />
+        ))}
       </div>
+
+      {isDemoMode ? <DemoNotice>Demo mode: no email is sent, and any 6-digit code is accepted.</DemoNotice> : null}
+
+      {step === 1 ? (
+        <form
+          className="animate-slide-up space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              await sendOtp();
+              setOtp(Array(CODE_LENGTH).fill(""));
+              setStep(2);
+              setTimer(60);
+            }, "Unable to send the code.");
+          }}
+        >
+          <AuthHeading title="Reset your password" description="Enter your roll number and we'll email a 6-digit code to your smail address." />
+          <Field
+            label="IITM email or roll number"
+            type="text"
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="CY25B013"
+            required
+            autoFocus
+          />
+          <InlineAlert message={error} />
+          <Button type="submit" size="lg" block loading={loading}>
+            {loading ? "Sending…" : "Send code"}
+          </Button>
+        </form>
+      ) : null}
+
+      {step === 2 ? (
+        <form
+          className="animate-slide-up space-y-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              if (otpValue.length !== CODE_LENGTH) throw new Error("Enter all 6 digits of the code.");
+              const { error: verifyError } = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token: otpValue, type: "recovery" });
+              if (verifyError) throw verifyError;
+              setStep(3);
+            }, "Unable to verify the code.");
+          }}
+        >
+          <AuthHeading
+            title="Check your inbox"
+            description={
+              <>
+                We sent a 6-digit code to <span className="text-mono font-medium text-[var(--fg-default)]">{normalizeEmail(email)}</span>.
+              </>
+            }
+          />
+
+          <fieldset>
+            <legend className="mb-1.5 text-xs font-semibold text-[var(--fg-muted)]">Verification code</legend>
+            <div className="flex justify-between gap-2">
+              {otp.map((digit, index) => (
+                <input
+                  key={index}
+                  ref={(node) => {
+                    inputsRef.current[index] = node;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={index === 0 ? "one-time-code" : "off"}
+                  aria-label={`Digit ${index + 1}`}
+                  maxLength={CODE_LENGTH}
+                  value={digit}
+                  onChange={(e) => writeDigits(index, e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Backspace" && !otp[index]) inputsRef.current[index - 1]?.focus();
+                    if (e.key === "ArrowLeft") inputsRef.current[index - 1]?.focus();
+                    if (e.key === "ArrowRight") inputsRef.current[index + 1]?.focus();
+                  }}
+                  className={fieldClasses(false, "text-mono h-14 w-full min-w-0 px-0 text-center text-xl font-semibold")}
+                />
+              ))}
+            </div>
+          </fieldset>
+
+          <InlineAlert message={error} />
+
+          <Button type="submit" size="lg" block loading={loading} disabled={otpValue.length !== CODE_LENGTH}>
+            {loading ? "Verifying…" : "Verify code"}
+          </Button>
+
+          <p className="text-center text-[0.8125rem] text-[var(--fg-muted)]">
+            {timer > 0 ? (
+              <>
+                Didn&apos;t get it? You can resend in <span className="text-mono tabular">0:{timer.toString().padStart(2, "0")}</span>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="font-semibold text-[var(--accent)] hover:underline"
+                onClick={() =>
+                  void run(async () => {
+                    await sendOtp();
+                    setTimer(60);
+                  }, "Unable to resend the code.")
+                }
+              >
+                Resend the code
+              </button>
+            )}
+          </p>
+        </form>
+      ) : null}
+
+      {step === 3 ? (
+        <form
+          className="animate-slide-up space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              if (password.length < 6) throw new Error("Password must be at least 6 characters.");
+              if (password !== confirmPassword) throw new Error("The two passwords don't match.");
+              const { error: updateError } = await supabase.auth.updateUser({ password });
+              if (updateError) throw updateError;
+              setStep(4);
+            }, "Unable to update the password.");
+          }}
+        >
+          <AuthHeading title="Choose a new password" description="Pick something you don't use anywhere else." />
+          <PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} hint="At least 6 characters." autoFocus />
+          <PasswordField label="Confirm new password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={6} />
+          <InlineAlert message={error} />
+          <Button type="submit" size="lg" block loading={loading}>
+            {loading ? "Updating…" : "Update password"}
+          </Button>
+        </form>
+      ) : null}
+
+      <p className="mt-6 text-center text-[0.8125rem] text-[var(--fg-muted)]">
+        Remembered it?{" "}
+        <Link href="/login" className="font-semibold text-[var(--accent)] hover:underline">
+          Sign in
+        </Link>
+      </p>
     </div>
   );
 }

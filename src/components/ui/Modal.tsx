@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
 
 /* ═══ Modal ══════════════════════════════════════════════════════════════════ */
 
@@ -19,15 +20,31 @@ interface ModalProps {
 
 export function Modal({ open, onClose, children, title, titleIcon, maxWidth = "md", sheet }: ModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
-  // Close on Escape
+  // Escape closes; focus moves into the dialog and returns to the trigger afterwards
   useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
+
+    const node = contentRef.current;
+    if (node && !node.contains(document.activeElement)) {
+      const first = node.querySelector<HTMLElement>("input, select, textarea, button:not([data-modal-close])");
+      (first ?? node).focus({ preventScroll: true });
+    }
+
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handler);
+      document.body.style.overflow = overflow;
+      previouslyFocused?.focus?.({ preventScroll: true });
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -35,10 +52,10 @@ export function Modal({ open, onClose, children, title, titleIcon, maxWidth = "m
   return (
     <div
       className={cn(
-        "fixed inset-0 z-50 flex bg-black/70 backdrop-blur-sm p-4 animate-fade-in",
-        sheet ? "items-end sm:items-center justify-center" : "items-center justify-center",
+        "fixed inset-0 z-[70] flex justify-center bg-[var(--scrim)] backdrop-blur-[2px] animate-backdrop-enter",
+        sheet ? "items-end p-0 sm:items-center sm:p-4" : "items-center p-4",
       )}
-      onClick={(e) => {
+      onMouseDown={(e) => {
         if (contentRef.current && !contentRef.current.contains(e.target as Node)) {
           onClose();
         }
@@ -46,22 +63,34 @@ export function Modal({ open, onClose, children, title, titleIcon, maxWidth = "m
     >
       <div
         ref={contentRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
         className={cn(
-          "relative w-full rounded-[var(--radius-xl)] border border-[var(--border-default)] bg-[var(--bg-overlay)] shadow-2xl shadow-black/40 max-h-[85vh] overflow-y-auto animate-scale-in",
-          maxWidth === "sm" && "max-w-sm",
-          maxWidth === "md" && "max-w-md",
-          maxWidth === "lg" && "max-w-lg",
+          "relative max-h-[88dvh] w-full overflow-y-auto border border-[var(--border-default)] bg-[var(--bg-overlay)] shadow-[var(--elev-lg)] outline-none",
+          sheet
+            ? "animate-sheet-up rounded-t-[var(--radius-xl)] pb-safe sm:animate-scale-in sm:rounded-[var(--radius-xl)] sm:pb-0"
+            : "animate-scale-in rounded-[var(--radius-xl)]",
+          maxWidth === "sm" && "sm:max-w-sm",
+          maxWidth === "md" && "sm:max-w-md",
+          maxWidth === "lg" && "sm:max-w-lg",
+          !sheet && maxWidth === "sm" && "max-w-sm",
+          !sheet && maxWidth === "md" && "max-w-md",
+          !sheet && maxWidth === "lg" && "max-w-lg",
         )}
       >
-        {/* Header */}
         {title && (
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--border-default)] bg-[var(--bg-overlay)] px-6 py-4">
-            <h2 className="text-h2 flex items-center gap-2">
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-[var(--border-default)] bg-[var(--bg-overlay)] px-5 py-3.5">
+            <h2 id={titleId} className="text-h2 flex min-w-0 items-center gap-2">
               {titleIcon}
-              {title}
+              <span className="truncate">{title}</span>
             </h2>
             <button
+              type="button"
+              data-modal-close
               onClick={onClose}
+              aria-label="Close"
               className="rounded-[var(--radius-md)] p-1.5 text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
             >
               <X size={18} />
@@ -69,10 +98,7 @@ export function Modal({ open, onClose, children, title, titleIcon, maxWidth = "m
           </div>
         )}
 
-        {/* Content */}
-        <div className={cn("p-6", title && "pt-5")}>
-          {children}
-        </div>
+        <div className={cn("p-5", title && "pt-5")}>{children}</div>
       </div>
     </div>
   );
@@ -101,7 +127,7 @@ export function ConfirmDialog({
         {icon && (
           <div
             className={cn(
-              "mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full",
+              "mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full",
               variant === "danger" ? "bg-[var(--error-muted)] text-[var(--error)]" : "bg-[var(--success-muted)] text-[var(--success)]",
             )}
           >
@@ -111,22 +137,17 @@ export function ConfirmDialog({
         <h2 className="text-h2 mb-2">{title}</h2>
         <p className="text-body mb-6">{description}</p>
         <div className="flex gap-3">
-          <button
-            onClick={onClose}
-            className="flex-1 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] py-2.5 text-[0.8125rem] font-bold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]"
-          >
+          <Button variant="secondary" onClick={onClose} className="flex-1">
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
+            variant={variant === "danger" ? "danger" : "primary"}
             onClick={onConfirm}
-            disabled={loading}
-            className={cn(
-              "flex-1 rounded-[var(--radius-md)] py-2.5 text-[0.8125rem] font-bold text-white transition-colors disabled:opacity-50",
-              variant === "danger" ? "bg-[var(--error)] hover:bg-[#e25555]" : "bg-[var(--success)] hover:bg-[#2bb886]",
-            )}
+            loading={loading}
+            className={cn("flex-1", variant === "success" && "bg-[var(--success-solid)] text-[var(--on-solid)] hover:bg-[var(--success-solid)] hover:brightness-110")}
           >
-            {loading ? "..." : confirmLabel}
-          </button>
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </Modal>

@@ -2,7 +2,7 @@
 
 > **Student portal for the IIT Madras Chemistry Department** — built with Next.js 16, Tailwind CSS, and Supabase.
 
-A real-time collaborative workspace featuring direct messaging, study groups, resource sharing, exam paper archives, class scheduling, and task management — all wrapped in a brutalist, terminal-inspired UI.
+A real-time collaborative workspace featuring direct messaging, study groups, resource sharing, exam paper archives, class scheduling, and task management — with a light and dark interface designed around the chemistry lab.
 
 ---
 
@@ -37,15 +37,25 @@ A real-time collaborative workspace featuring direct messaging, study groups, re
 
 ## 🎨 Design System
 
-The UI follows a **brutalist, terminal-inspired aesthetic** inspired by Buildspace:
+"Prussian & Chrome": the palette of a reagent shelf.
 
-- **Background**: `#050505` (near-black)
-- **Accent**: `#D4FF00` (neon yellow-green)
-- **Surface**: `#111111` (dark panels)
-- **Border**: `#333333` (sharp, visible borders)
-- **Typography**: Space Mono (monospace) for headings/labels, Inter for body text
-- **No rounded corners** — everything is sharp and flat
-- **No glassmorphism** — high-contrast, no blur effects
+- **Ink & paper**: Prussian blue (`#0F4C81`) on warm bench paper (`#F5F4F0`) in light mode; chrome yellow (`#F7C948`) becomes the accent in dark mode
+- **One pigment per module**: viridian Vault, cadmium-orange Papers, cerulean Planner, cadmium-green Tasks, cobalt-violet Chats, rose-madder Circles. Each module wears its colour as a band, the way bottles do
+- **Typography**: IBM Plex Sans Condensed for headings, IBM Plex Sans for text, IBM Plex Mono for label data (roll numbers, course codes, times). Self-hosted through `next/font`, so no font request leaves the site
+- **Tokens**: every colour, radius and shadow is a CSS variable in `src/app/globals.css`; light and dark are two sets of the same tokens
+- **Keyboard**: `Ctrl/⌘ + K` opens a command palette that jumps to any module
+- **Feedback**: toasts with undo (Sonner), drag-and-drop task board (dnd kit)
+
+## 🧪 Demo mode
+
+Without Supabase credentials the app still runs, against in-memory sample data (`src/lib/demo`). Sign in with any roll number and password to explore every page. A "Demo data" badge shows in the top bar, nothing is saved, and sign-up is switched off. Add real keys to `.env.local` and the same code talks to Supabase.
+
+## 🔒 Security
+
+- Row-level security on every table. **Run `supabase/migrations/20261202_017_close_dm_privacy_holes.sql` in the Supabase SQL editor**: it stops anyone but the two participants from joining, reading or clearing a direct-message room
+- The sign-up API derives roll number, programme and batch from the email address on the server, validates every field, hides internal errors and throttles repeated attempts
+- Strict Content-Security-Policy, `frame-ancestors 'none'`, HSTS, `nosniff` and a locked-down Permissions-Policy on every response (`next.config.ts`)
+- Pages are `noindex` and `robots.txt` blocks crawlers
 
 ---
 
@@ -54,7 +64,7 @@ The UI follows a **brutalist, terminal-inspired aesthetic** inspired by Buildspa
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/ChemSage.git
+git clone https://github.com/nixhudxhiya927/ChemSage.git
 cd ChemSage
 npm install
 ```
@@ -120,7 +130,7 @@ WHERE roll_no = 'YOUR_ROLL_NO';
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). Without step 2 it opens in demo mode.
 
 ---
 

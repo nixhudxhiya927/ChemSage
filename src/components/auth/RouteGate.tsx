@@ -1,29 +1,70 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/providers/AuthProvider";
 import { LoadingCard, LockedScreen } from "@/components/ui/Feedback";
+import { Button } from "@/components/ui/Button";
+
+function FullScreen({ children }: { children: React.ReactNode }) {
+  return <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-base)]">{children}</div>;
+}
 
 export function AppRouteGate({ children }: { children: React.ReactNode }) {
-  const { loading, session, profile } = useAuth();
+  const { loading, session, profile, signOut } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
 
-  if (loading) {
-    return <LoadingCard />;
+  // The proxy already redirects signed-out requests. This covers the cases it
+  // can't see: signing out in another tab, and demo mode (no server session).
+  useEffect(() => {
+    if (!loading && !session) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [loading, session, router, pathname]);
+
+  if (loading || !session) {
+    return (
+      <FullScreen>
+        <LoadingCard />
+      </FullScreen>
+    );
   }
 
-  // Next.js Middleware handles unauth protection, 
-  // return null to prevent flash of content
-  if (!session) {
-    return null;
-  }
+  const leave = (
+    <Button
+      variant="secondary"
+      onClick={async () => {
+        await signOut();
+        router.replace("/login");
+      }}
+    >
+      Sign out
+    </Button>
+  );
 
   if (profile && profile.status === "pending") {
-    return <LockedScreen title="Account pending approval" description="Your account has been created, but an administrator still needs to approve it." />;
+    return (
+      <FullScreen>
+        <LockedScreen
+          title="Account pending approval"
+          description="Your account has been created, but an administrator still needs to approve it. You'll be able to sign in as soon as that's done."
+          action={leave}
+        />
+      </FullScreen>
+    );
   }
 
   if (profile && profile.status === "banned") {
-    return <LockedScreen title="Account disabled" description="This account is currently banned. Contact the chemistry department admin." />;
+    return (
+      <FullScreen>
+        <LockedScreen
+          title="Account disabled"
+          description="This account is currently banned. Contact the Chemistry department admin if you think this is a mistake."
+          action={leave}
+        />
+      </FullScreen>
+    );
   }
 
   return <>{children}</>;
@@ -37,14 +78,18 @@ export function AuthRouteGate({ children }: { children: React.ReactNode }) {
     if (loading) return;
     // Only redirect to app if user is logged in AND approved (active)
     if (session && profile?.status === "active") {
-      router.replace("/vault");
+      router.replace("/dashboard");
     }
     // If session exists but profile is pending/banned, stay on auth pages
     // This happens when they sign in and get redirected back from login page
   }, [loading, profile?.status, router, session]);
 
   if (loading) {
-    return <LoadingCard />;
+    return (
+      <FullScreen>
+        <LoadingCard />
+      </FullScreen>
+    );
   }
 
   return <>{children}</>;

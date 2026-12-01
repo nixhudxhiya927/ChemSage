@@ -1,27 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ListTodo, Plus, Trash2, Activity, AlertTriangle, Edit3, Calendar as CalendarIcon, Search, ArrowRight, ArrowLeft } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCorners, useDraggable, useDroppable, useSensor, useSensors,
+  type DragEndEvent, type DragStartEvent,
+} from "@dnd-kit/core";
+import { ArrowLeft, ArrowRight, CalendarDays, FlaskConical, GripVertical, ListChecks, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
-import { InlineAlert, LoadingCard, LockedScreen } from "@/components/ui/Feedback";
-import { Card, SectionHeader } from "@/components/ui/Card";
 import { PriorityBadge } from "@/components/ui/Badge";
-import { Input, Select, Textarea } from "@/components/ui/Input";
-import { cn } from "@/lib/utils";
-import { useAuth } from "@/providers/AuthProvider";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { EmptyState, InlineAlert, LockedScreen, Skeleton } from "@/components/ui/Feedback";
+import { Input, Select } from "@/components/ui/Input";
 import { createClientComponentClient } from "@/lib/supabase";
+import { cn, describeDue } from "@/lib/utils";
+import { useAuth } from "@/providers/AuthProvider";
+
+type Status = "Pending" | "In Progress" | "Completed";
+type Priority = "High" | "Medium" | "Low";
 
 interface TaskItem {
   id: string;
   title: string;
   notes: string;
-  priority: "High" | "Medium" | "Low";
-  status: "Pending" | "In Progress" | "Completed";
+  priority: Priority;
+  status: Status;
   dueDate: string | null;
   createdAt: string;
 }
 
-// Map Supabase row → local TaskItem shape
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToTask(row: any): TaskItem {
   return {
@@ -35,28 +43,55 @@ function rowToTask(row: any): TaskItem {
   };
 }
 
-const priorities: Array<TaskItem["priority"]> = ["High", "Medium", "Low"];
+const COLUMNS: Array<{ status: Status; label: string; color: string; empty: string }> = [
+  { status: "Pending", label: "To do", color: "var(--fg-faint)", empty: "Nothing waiting. Add a task above." },
+  { status: "In Progress", label: "In progress", color: "var(--info)", empty: "Drag a card here when you start on it." },
+  { status: "Completed", label: "Done", color: "var(--success)", empty: "Finished work lands here." },
+];
+
+const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
+const toneClass = { error: "text-[var(--error)]", warning: "text-[var(--warning)]", neutral: "text-[var(--fg-faint)]" } as const;
+
 const localStorageKey = (profileId: string) => `chemsage.tasks.${profileId}`;
 const supabase = createClientComponentClient();
 
-export default function TaskTerminalPage() {
+const TEMPLATES = {
+  study: [
+    { title: "Review this week's lecture notes", notes: "Summarise each lecture in five lines.", priority: "High", status: "Pending" },
+    { title: "Work through the problem set", notes: "Attempt every question before checking answers.", priority: "Medium", status: "Pending" },
+  ],
+  lab: [
+    { title: "Write the lab report", notes: "Data tables, graphs and error analysis.", priority: "High", status: "In Progress" },
+    { title: "Submit the prelab", notes: "Due before the next lab session.", priority: "High", status: "Pending" },
+  ],
+} as const;
+
+export default function TaskBoardPage() {
   const { profile } = useAuth();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [title, setTitle] = useState("");
-  const [priority, setPriority] = useState<TaskItem["priority"]>("Medium");
+  const [priority, setPriority] = useState<Priority>("Medium");
   const [dueDate, setDueDate] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
-  // Load tasks from Supabase, and migrate localStorage data if present
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor),
+  );
+
+  // Load tasks, migrating any that an older version kept in localStorage
   useEffect(() => {
     if (!profile) return;
-    if (profile.status !== "active") { setLoading(false); return; }
+    if (profile.status !== "active") {
+      setLoading(false);
+      return;
+    }
 
     const loadTasks = async () => {
       try {
-        // Migrate any leftover localStorage tasks to Supabase (one-time)
         const lsKey = localStorageKey(profile.id);
         const localData = window.localStorage.getItem(lsKey);
         if (localData) {
@@ -64,34 +99,32 @@ export default function TaskTerminalPage() {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const parsed = JSON.parse(localData) as any[];
             if (Array.isArray(parsed) && parsed.length > 0) {
-              const rowsToInsert = parsed.map(p => ({
-                user_id: profile.id,
-                title: p.title || "Untitled",
-                notes: p.notes || "",
-                priority: p.priority || "Medium",
-                status: p.status || (p.done ? "Completed" : "Pending"),
-                due_date: p.dueDate || null,
-              }));
-              await supabase.from("tasks").insert(rowsToInsert);
+              await supabase.from("tasks").insert(
+                parsed.map((p) => ({
+                  user_id: profile.id,
+                  title: p.title || "Untitled",
+                  notes: p.notes || "",
+                  priority: p.priority || "Medium",
+                  status: p.status || (p.done ? "Completed" : "Pending"),
+                  due_date: p.dueDate || null,
+                })),
+              );
             }
-          } catch { /* ignore parse errors */ }
-          // Remove localStorage data after migration attempt
+          } catch {
+            /* ignore malformed legacy data */
+          }
           window.localStorage.removeItem(lsKey);
         }
 
-        // Fetch tasks from Supabase
         const { data, error: fetchError } = await supabase
           .from("tasks")
           .select("*")
           .eq("user_id", profile.id)
           .order("created_at", { ascending: false });
 
-        if (fetchError) {
-          setError(fetchError.message);
-        } else {
-          setTasks((data || []).map(rowToTask));
-        }
-      } catch (e) {
+        if (fetchError) setError(fetchError.message);
+        else setTasks((data || []).map(rowToTask));
+      } catch {
         setError("Failed to load tasks.");
       } finally {
         setLoading(false);
@@ -101,17 +134,29 @@ export default function TaskTerminalPage() {
     void loadTasks();
   }, [profile]);
 
-  const stats = useMemo(() => {
-    const completed = tasks.filter((task) => task.status === "Completed").length;
-    const pending = tasks.filter((task) => task.status === "Pending").length;
-    const inProgress = tasks.filter((task) => task.status === "In Progress").length;
-    const highPriority = tasks.filter((task) => task.status !== "Completed" && task.priority === "High").length;
-    return { completed, pending, inProgress, highPriority, total: tasks.length };
-  }, [tasks]);
+  const query = searchQuery.trim().toLowerCase();
+  const visible = useMemo(
+    () => tasks.filter((t) => !query || t.title.toLowerCase().includes(query) || t.notes.toLowerCase().includes(query)),
+    [tasks, query],
+  );
 
-  const filteredTasks = useMemo(() => {
-    return tasks.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()) || t.notes.toLowerCase().includes(searchQuery.toLowerCase()));
-  }, [tasks, searchQuery]);
+  /** Within a column: dated tasks first (soonest first), then by priority. */
+  const byColumn = useMemo(() => {
+    const sorted = [...visible].sort((a, b) => {
+      if (a.dueDate && b.dueDate && a.dueDate !== b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+      if (a.dueDate && !b.dueDate) return -1;
+      if (!a.dueDate && b.dueDate) return 1;
+      return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+    });
+    return Object.fromEntries(COLUMNS.map((c) => [c.status, sorted.filter((t) => t.status === c.status)])) as Record<Status, TaskItem[]>;
+  }, [visible]);
+
+  const stats = useMemo(() => {
+    const done = tasks.filter((t) => t.status === "Completed").length;
+    const overdue = tasks.filter((t) => t.status !== "Completed" && describeDue(t.dueDate).label.startsWith("Overdue")).length;
+    const high = tasks.filter((t) => t.status !== "Completed" && t.priority === "High").length;
+    return { done, total: tasks.length, overdue, high, rate: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
+  }, [tasks]);
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,35 +164,33 @@ export default function TaskTerminalPage() {
     if (!cleanTitle || !profile) return;
 
     const tempId = `temp-${Date.now()}`;
-    const optimisticTask: TaskItem = {
-      id: tempId, title: cleanTitle, notes: "", priority,
-      status: "Pending", dueDate: dueDate || null, createdAt: new Date().toISOString()
-    };
-    setTasks(current => [optimisticTask, ...current]);
+    setTasks((current) => [
+      { id: tempId, title: cleanTitle, notes: "", priority, status: "Pending", dueDate: dueDate || null, createdAt: new Date().toISOString() },
+      ...current,
+    ]);
     setTitle("");
     setDueDate("");
     setPriority("Medium");
 
     const { data, error: insertError } = await supabase
       .from("tasks")
-      .insert({
-        user_id: profile.id, title: cleanTitle, notes: "",
-        priority, status: "Pending", due_date: dueDate || null,
-      })
+      .insert({ user_id: profile.id, title: cleanTitle, notes: "", priority, status: "Pending", due_date: dueDate || null })
       .select()
       .single();
 
     if (insertError) {
-      setError(insertError.message);
-      setTasks(current => current.filter(t => t.id !== tempId));
+      setTasks((current) => current.filter((t) => t.id !== tempId));
+      toast.error("Couldn't add the task", { description: insertError.message });
     } else if (data) {
-      setTasks(current => current.map(t => t.id === tempId ? rowToTask(data) : t));
+      setTasks((current) => current.map((t) => (t.id === tempId ? rowToTask(data) : t)));
     }
   };
 
-  const updateTaskStatus = async (id: string, newStatus: TaskItem["status"]) => {
+  const updateTaskStatus = async (id: string, newStatus: Status) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || task.status === newStatus) return;
     const previous = tasks;
-    setTasks(current => current.map(t => t.id === id ? { ...t, status: newStatus } : t));
+    setTasks((current) => current.map((t) => (t.id === id ? { ...t, status: newStatus } : t)));
 
     const { error: updateError } = await supabase
       .from("tasks")
@@ -155,242 +198,308 @@ export default function TaskTerminalPage() {
       .eq("id", id);
 
     if (updateError) {
-      setError(updateError.message);
       setTasks(previous);
+      toast.error("Couldn't move the task", { description: updateError.message });
+    } else if (newStatus === "Completed") {
+      toast.success("Marked as done", { description: task.title });
     }
   };
 
   const deleteTask = async (id: string) => {
-    const previous = tasks;
-    setTasks(current => current.filter(t => t.id !== id));
+    const task = tasks.find((t) => t.id === id);
+    if (!task) return;
+    setTasks((current) => current.filter((t) => t.id !== id));
 
     const { error: deleteError } = await supabase.from("tasks").delete().eq("id", id);
     if (deleteError) {
-      setError(deleteError.message);
-      setTasks(previous);
+      setTasks((current) => [task, ...current]);
+      toast.error("Couldn't delete the task", { description: deleteError.message });
+      return;
     }
+
+    toast("Task deleted", {
+      description: task.title,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          if (!profile) return;
+          const { data } = await supabase
+            .from("tasks")
+            .insert({ user_id: profile.id, title: task.title, notes: task.notes, priority: task.priority, status: task.status, due_date: task.dueDate })
+            .select()
+            .single();
+          if (data) setTasks((current) => [rowToTask(data), ...current]);
+        },
+      },
+    });
   };
 
-  const addTemplate = async (type: string) => {
+  const addTemplate = async (type: keyof typeof TEMPLATES) => {
     if (!profile) return;
-    const rows: Array<{ user_id: string; title: string; notes: string; priority: string; status: string; due_date: null }> = [];
-    if (type === "study") {
-      rows.push(
-        { user_id: profile.id, title: "Review Chapter 4 Notes", notes: "Focus on thermodynamics", priority: "High", status: "Pending", due_date: null },
-        { user_id: profile.id, title: "Complete Practice Set 2", notes: "Questions 1-15", priority: "Medium", status: "Pending", due_date: null }
-      );
-    } else if (type === "lab") {
-      rows.push(
-        { user_id: profile.id, title: "Draft Lab Report", notes: "Include data tables and graphs", priority: "High", status: "In Progress", due_date: null },
-        { user_id: profile.id, title: "Submit Prelab", notes: "Due before next Tuesday", priority: "High", status: "Pending", due_date: null }
-      );
-    }
-    if (!rows.length) return;
-
+    const rows = TEMPLATES[type].map((row) => ({ ...row, user_id: profile.id, due_date: null }));
     const { data, error: insertError } = await supabase.from("tasks").insert(rows).select();
-    if (insertError) {
-      setError(insertError.message);
-    } else if (data) {
-      setTasks(current => [...data.map(rowToTask), ...current]);
-    }
+    if (insertError) setError(insertError.message);
+    else if (data) setTasks((current) => [...data.map(rowToTask), ...current]);
   };
 
-  if (!profile) return <LoadingCard />;
-  if (profile.status !== "active") return <LockedScreen title="Task Terminal locked" description="Only active users can manage personal tasks." />;
-  if (loading) return <LoadingCard title="Loading tasks..." />;
+  const onDragStart = (event: DragStartEvent) => setActiveId(String(event.active.id));
+  const onDragEnd = (event: DragEndEvent) => {
+    setActiveId(null);
+    const target = event.over?.id as Status | undefined;
+    if (target) void updateTaskStatus(String(event.active.id), target);
+  };
 
-  const pendingTasks = filteredTasks.filter(t => t.status === "Pending");
-  const inProgressTasks = filteredTasks.filter(t => t.status === "In Progress");
-  const completedTasks = filteredTasks.filter(t => t.status === "Completed");
+  if (!profile) return <BoardSkeleton />;
+  if (profile.status !== "active") return <LockedScreen title="Task board locked" description="Only approved accounts can manage tasks." />;
+
+  const activeTask = activeId ? tasks.find((t) => t.id === activeId) : null;
 
   return (
     <div>
-      <PageHeader title="Task Board" description="A personal Kanban board for organizing your academic work." profile={profile} />
+      <PageHeader
+        title="Task Board"
+        description="Lab reports, assignments and quiz prep. Drag a card between columns as you work through it."
+        action={
+          <div className="relative w-full sm:w-64">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-faint)]" />
+            <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks" className="pl-9" />
+          </div>
+        }
+      />
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_var(--panel-width)]">
-        {/* Main Kanban Content */}
-        <div className="flex flex-col gap-5 min-w-0">
-          
-          {/* Compact Toolbar */}
-          <Card padding="compact" className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <form onSubmit={handleCreateTask} className="flex flex-wrap items-center gap-3 w-full xl:w-auto flex-1">
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task..." className="flex-1 min-w-[150px]" required />
-              <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="w-36" />
-              <Select value={priority} onChange={(e) => setPriority(e.target.value as TaskItem["priority"])} className="w-24">
-                <option value="Low">Low</option><option value="Medium">Med</option><option value="High">High</option>
-              </Select>
-              <button type="submit" className="rounded-[var(--radius-md)] bg-[var(--accent)] px-4 py-2.5 text-[0.8125rem] font-bold text-black transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.98]">
-                Add
-              </button>
-            </form>
-            
-            <div className="flex items-center gap-3 w-full xl:w-56 shrink-0 relative">
-              <Search size={15} className="absolute left-3 text-[var(--fg-faint)]" />
-              <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search tasks..." className="pl-9" />
+      {/* Quick add */}
+      <Card padding="compact" className="mb-5">
+        <form onSubmit={handleCreateTask} className="flex flex-col gap-2.5 md:flex-row md:items-center">
+          <label htmlFor="new-task" className="sr-only">New task</label>
+          <div className="relative flex-1">
+            <Plus size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-faint)]" />
+            <Input id="new-task" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task, e.g. “Finish CY1021 lab report”" className="h-10 pl-9" maxLength={200} />
+          </div>
+          <div className="grid grid-cols-[1fr_auto_auto] gap-2.5 md:flex">
+            <label className="sr-only" htmlFor="new-task-due">Due date</label>
+            <Input id="new-task-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="h-10 md:w-40" />
+            <label className="sr-only" htmlFor="new-task-priority">Priority</label>
+            <Select id="new-task-priority" value={priority} onChange={(e) => setPriority(e.target.value as Priority)} className="h-10 w-28">
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </Select>
+            <Button type="submit" disabled={!title.trim()} className="h-10">
+              Add
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <InlineAlert tone="error" message={error} className="mb-5" />
+
+      {/* Summary strip */}
+      {tasks.length > 0 ? (
+        <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-[0.8125rem]">
+          <div className="flex min-w-[220px] flex-1 items-center gap-3">
+            <div
+              role="progressbar"
+              aria-label="Tasks completed"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={stats.rate}
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--tint-3)]"
+            >
+              <div className="h-full rounded-full bg-[var(--success)] transition-[width] duration-500" style={{ width: `${stats.rate}%` }} />
             </div>
-          </Card>
-
-          <InlineAlert tone="error" message={error} />
-
-          {/* Kanban Board */}
-          {!tasks.length && !searchQuery ? (
-            <Card className="text-center">
-              <ListTodo size={44} className="mx-auto mb-3 text-[var(--fg-faint)] opacity-50" />
-              <h2 className="text-h2 mb-2">Welcome to your Task Board</h2>
-              <p className="text-body mb-6 max-w-md mx-auto">Organize your study sessions, assignments, and projects visually using this Kanban board.</p>
-              
-              <div className="grid sm:grid-cols-2 gap-4 max-w-xl mx-auto">
-                <button onClick={() => addTemplate("study")} className="flex flex-col items-center p-5 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-base)] hover:border-[var(--accent)] transition-colors group text-left">
-                  <Activity size={22} className="mb-2 text-[var(--accent)] group-hover:scale-110 transition-transform" />
-                  <span className="text-h3 text-[var(--fg-default)] mb-1">Study Plan Template</span>
-                  <span className="text-caption text-center">Add standard study routine tasks</span>
-                </button>
-                <button onClick={() => addTemplate("lab")} className="flex flex-col items-center p-5 rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-base)] hover:border-[var(--warning)] transition-colors group text-left">
-                  <AlertTriangle size={22} className="mb-2 text-[var(--warning)] group-hover:scale-110 transition-transform" />
-                  <span className="text-h3 text-[var(--fg-default)] mb-1">Lab Report Template</span>
-                  <span className="text-caption text-center">Add checklist for lab submissions</span>
-                </button>
-              </div>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
-              
-              {/* Pending Column */}
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between mb-1">
-                  <h3 className="text-overline text-[var(--fg-muted)]">Pending</h3>
-                  <span className="rounded-[var(--radius-full)] bg-[var(--bg-subtle)] px-2.5 py-0.5 text-caption font-bold text-[var(--fg-default)]">{pendingTasks.length}</span>
-                </div>
-                {pendingTasks.map(task => (
-                  <TaskCard key={task.id} task={task} onUpdate={updateTaskStatus} onDelete={deleteTask} />
-                ))}
-              </div>
-
-              {/* In Progress Column */}
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between mb-1">
-                  <h3 className="text-overline text-[var(--warning)]">In Progress</h3>
-                  <span className="rounded-[var(--radius-full)] bg-[var(--warning-muted)] text-[var(--warning)] px-2.5 py-0.5 text-caption font-bold">{inProgressTasks.length}</span>
-                </div>
-                {inProgressTasks.map(task => (
-                  <TaskCard key={task.id} task={task} onUpdate={updateTaskStatus} onDelete={deleteTask} />
-                ))}
-              </div>
-
-              {/* Completed Column */}
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between mb-1">
-                  <h3 className="text-overline text-[var(--success)]">Completed</h3>
-                  <span className="rounded-[var(--radius-full)] bg-[var(--success-muted)] text-[var(--success)] px-2.5 py-0.5 text-caption font-bold">{completedTasks.length}</span>
-                </div>
-                {completedTasks.map(task => (
-                  <TaskCard key={task.id} task={task} onUpdate={updateTaskStatus} onDelete={deleteTask} />
-                ))}
-              </div>
-
-            </div>
-          )}
-
+            <span className="tabular shrink-0 font-semibold">
+              {stats.done}/{stats.total} done
+            </span>
+          </div>
+          {stats.high > 0 ? <span className="font-semibold text-[var(--error)]">{stats.high} high priority</span> : null}
+          {stats.overdue > 0 ? <span className="font-semibold text-[var(--error)]">{stats.overdue} overdue</span> : null}
         </div>
+      ) : null}
 
-        {/* Sidebar */}
-        <aside className="flex flex-col gap-4">
-          {/* Productivity Stats */}
-          <Card>
-            <SectionHeader title="Productivity" icon={Activity} />
-            <div className="space-y-4">
-              <div>
-                <div className="flex justify-between text-caption mb-1.5">
-                  <span>Completion Rate</span>
-                  <span className="font-bold text-[var(--fg-default)]">{stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0}%</span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-[var(--radius-full)] bg-[var(--bg-subtle)]">
-                  <div className="h-full rounded-[var(--radius-full)] bg-[var(--success)] transition-all duration-500" style={{ width: `${stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0}%` }} />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-4 mt-3">
-                <div>
-                  <p className="text-h1 text-[var(--fg-default)]">{stats.inProgress}</p>
-                  <p className="text-overline text-[var(--fg-faint)]">In Progress</p>
-                </div>
-                <div>
-                  <p className="text-h1 text-[var(--fg-default)]">{stats.completed}</p>
-                  <p className="text-overline text-[var(--fg-faint)]">Completed</p>
-                </div>
-              </div>
+      {loading ? (
+        <BoardSkeleton />
+      ) : !tasks.length ? (
+        <EmptyState
+          icon={ListChecks}
+          title="Your board is empty"
+          description="Add your first task above, or start from a template."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onClick={() => addTemplate("study")}>
+                <ListChecks size={16} /> Study week
+              </Button>
+              <Button variant="secondary" onClick={() => addTemplate("lab")}>
+                <FlaskConical size={16} /> Lab week
+              </Button>
             </div>
-          </Card>
+          }
+        />
+      ) : (
+        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
+          <div className="grid items-start gap-4 md:grid-cols-3">
+            {COLUMNS.map((column) => (
+              <Column key={column.status} column={column} count={byColumn[column.status].length}>
+                {byColumn[column.status].length === 0 ? (
+                  <p className="rounded-[var(--radius-md)] border border-dashed border-[var(--border-default)] px-4 py-6 text-center text-xs text-[var(--fg-faint)]">
+                    {query ? "No matching tasks." : column.empty}
+                  </p>
+                ) : (
+                  byColumn[column.status].map((task) => (
+                    <TaskCard key={task.id} task={task} onUpdate={updateTaskStatus} onDelete={deleteTask} hidden={task.id === activeId} />
+                  ))
+                )}
+              </Column>
+            ))}
+          </div>
 
-          {/* Urgent / Overdue */}
-          {stats.highPriority > 0 && (
-            <Card className="border-[var(--error-border)] bg-[var(--error-muted)]">
-              <SectionHeader title="Needs Attention" icon={AlertTriangle} iconColor="text-[var(--error)]" />
-              <div className="space-y-3">
-                {tasks.filter(t => t.status !== "Completed" && t.priority === "High").slice(0,3).map(t => (
-                  <div key={t.id} className="flex gap-3 items-start">
-                    <div className="mt-1.5 h-2 w-2 rounded-full bg-[var(--error)] shrink-0" />
-                    <div>
-                      <p className="text-h3 text-[var(--fg-default)]">{t.title}</p>
-                      {t.dueDate && <p className="text-caption text-[var(--error)] mt-0.5">Due {t.dueDate}</p>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-
-          {/* Quick Notes */}
-          <Card>
-            <SectionHeader title="Quick Notes" icon={Edit3} />
-            <Textarea placeholder="Jot down quick thoughts here..." className="h-28" />
-          </Card>
-        </aside>
-      </div>
+          <DragOverlay dropAnimation={{ duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }}>
+            {activeTask ? <TaskCardBody task={activeTask} lifted /> : null}
+          </DragOverlay>
+        </DndContext>
+      )}
     </div>
   );
 }
 
-function TaskCard({ task, onUpdate, onDelete }: { task: TaskItem, onUpdate: (id: string, s: TaskItem["status"]) => void, onDelete: (id: string) => void }) {
+/* ─── Board pieces ───────────────────────────────────────────────────────── */
+
+function Column({ column, count, children }: { column: (typeof COLUMNS)[number]; count: number; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: column.status });
   return (
-    <article className={cn("group relative flex flex-col rounded-[var(--radius-lg)] border bg-[var(--bg-raised)] p-4 transition-colors duration-[var(--duration-default)] hover:border-[var(--border-strong)]", task.status === "Completed" ? "border-[var(--success-border)] opacity-80" : "border-[var(--border-default)]")}>
-      
-      {/* Priority Badge */}
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <PriorityBadge priority={task.priority} />
-        {task.dueDate && (
-          <span className="flex items-center gap-1 text-caption text-[var(--fg-faint)]">
-            <CalendarIcon size={12} /> {task.dueDate}
-          </span>
-        )}
-      </div>
-      
-      <h4 className={cn("text-h3 text-[var(--fg-default)] mb-1", task.status === "Completed" && "line-through text-[var(--fg-faint)]")}>{task.title}</h4>
-      {task.notes && <p className="text-caption text-[var(--fg-faint)] line-clamp-2 mb-2.5">{task.notes}</p>}
+    <section
+      ref={setNodeRef}
+      aria-label={column.label}
+      className={cn(
+        "flex min-h-40 flex-col gap-2.5 rounded-[var(--radius-lg)] border p-2.5 transition-colors",
+        isOver ? "border-[var(--accent)] bg-[var(--accent-muted)]" : "border-[var(--border-default)] bg-[var(--tint-1)]",
+      )}
+    >
+      <header className="flex items-center justify-between px-1.5 pb-0.5 pt-1">
+        <h2 className="flex items-center gap-2 text-[0.8125rem] font-semibold">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: column.color }} />
+          {column.label}
+        </h2>
+        <span className="tabular rounded-full bg-[var(--bg-raised)] px-2 py-0.5 text-[0.6875rem] font-semibold text-[var(--fg-muted)] shadow-[var(--elev-sm)]">{count}</span>
+      </header>
+      {children}
+    </section>
+  );
+}
 
-      {/* Action Buttons */}
-      <div className="mt-auto pt-2.5 flex items-center justify-between border-t border-[var(--border-subtle)]">
-        <div className="flex items-center gap-1">
-          {task.status !== "Pending" && (
-            <button onClick={() => onUpdate(task.id, task.status === "Completed" ? "In Progress" : "Pending")} className="p-1.5 rounded-[var(--radius-sm)] text-[var(--fg-faint)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] transition-colors" title="Move back">
-              <ArrowLeft size={14} />
-            </button>
-          )}
-          {task.status !== "Completed" && (
-            <button onClick={() => onUpdate(task.id, task.status === "Pending" ? "In Progress" : "Completed")} className="p-1.5 rounded-[var(--radius-sm)] text-[var(--fg-faint)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] transition-colors" title="Move forward">
-              <ArrowRight size={14} />
-            </button>
-          )}
-          {task.status === "Completed" && (
-            <button onClick={() => onUpdate(task.id, "Pending")} className="p-1.5 rounded-[var(--radius-sm)] text-[var(--fg-faint)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] transition-colors" title="Restart task">
-              <Activity size={14} />
-            </button>
-          )}
+function TaskCard({
+  task, onUpdate, onDelete, hidden,
+}: {
+  task: TaskItem;
+  onUpdate: (id: string, status: Status) => void;
+  onDelete: (id: string) => void;
+  hidden: boolean;
+}) {
+  const { attributes, listeners, setNodeRef } = useDraggable({ id: task.id, disabled: task.id.startsWith("temp-") });
+  const back: Status | null = task.status === "Completed" ? "In Progress" : task.status === "In Progress" ? "Pending" : null;
+  const forward: Status | null = task.status === "Pending" ? "In Progress" : task.status === "In Progress" ? "Completed" : null;
+
+  return (
+    <div ref={setNodeRef} className={cn("transition-opacity", hidden && "opacity-30")}>
+      <TaskCardBody
+        task={task}
+        handle={
+          <button
+            type="button"
+            {...listeners}
+            {...attributes}
+            aria-label={`Move “${task.title}”`}
+            className="-ml-1 flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center rounded text-[var(--fg-faint)] hover:text-[var(--fg-default)] active:cursor-grabbing"
+          >
+            <GripVertical size={15} />
+          </button>
+        }
+        actions={
+          <div className="flex items-center gap-0.5">
+            {back ? (
+              <CardAction label={`Move to ${back === "Pending" ? "To do" : "In progress"}`} onClick={() => onUpdate(task.id, back)}>
+                <ArrowLeft size={14} />
+              </CardAction>
+            ) : null}
+            {forward ? (
+              <CardAction label={`Move to ${forward === "Completed" ? "Done" : "In progress"}`} onClick={() => onUpdate(task.id, forward)}>
+                <ArrowRight size={14} />
+              </CardAction>
+            ) : (
+              <CardAction label="Reopen" onClick={() => onUpdate(task.id, "Pending")}>
+                <RotateCcw size={14} />
+              </CardAction>
+            )}
+            <CardAction label="Delete task" danger onClick={() => onDelete(task.id)}>
+              <Trash2 size={14} />
+            </CardAction>
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
+function TaskCardBody({ task, handle, actions, lifted }: { task: TaskItem; handle?: React.ReactNode; actions?: React.ReactNode; lifted?: boolean }) {
+  const done = task.status === "Completed";
+  const due = describeDue(task.dueDate);
+
+  return (
+    <article
+      className={cn(
+        "group rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-raised)] p-3 transition-shadow",
+        lifted ? "rotate-[1.5deg] shadow-[var(--elev-lg)]" : "shadow-[var(--elev-sm)] hover:shadow-[var(--elev-md)]",
+      )}
+    >
+      <div className="flex items-start gap-1.5">
+        {handle}
+        <div className="min-w-0 flex-1">
+          <h3 className={cn("text-[0.8125rem] font-semibold leading-snug", done && "text-[var(--fg-faint)] line-through")}>{task.title}</h3>
+          {task.notes ? <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[var(--fg-muted)]">{task.notes}</p> : null}
         </div>
-        <button onClick={() => onDelete(task.id)} className="p-1.5 rounded-[var(--radius-sm)] text-[var(--fg-faint)] opacity-0 group-hover:opacity-100 hover:bg-[var(--error-muted)] hover:text-[var(--error)] transition-all">
-          <Trash2 size={14} />
-        </button>
       </div>
-
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <PriorityBadge priority={task.priority} />
+          {task.dueDate ? (
+            <span className={cn("flex min-w-0 items-center gap-1 truncate text-[0.6875rem] font-medium", done ? "text-[var(--fg-faint)]" : toneClass[due.tone])}>
+              <CalendarDays size={12} className="shrink-0" />
+              <span className="truncate">{done ? new Date(task.dueDate).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : due.label}</span>
+            </span>
+          ) : null}
+        </div>
+        {actions ? <div className="shrink-0 opacity-100 transition-opacity md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">{actions}</div> : null}
+      </div>
     </article>
+  );
+}
+
+function CardAction({ label, onClick, danger, children }: { label: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] text-[var(--fg-faint)] transition-colors",
+        danger ? "hover:bg-[var(--error-muted)] hover:text-[var(--error)]" : "hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BoardSkeleton() {
+  return (
+    <div className="grid gap-4 md:grid-cols-3" role="status" aria-label="Loading tasks">
+      {[0, 1, 2].map((n) => (
+        <div key={n} className="space-y-2.5">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+      ))}
+    </div>
   );
 }

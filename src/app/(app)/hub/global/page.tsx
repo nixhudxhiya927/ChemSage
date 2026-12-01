@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Send, Trash2, Wifi, Hash } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Hash, Trash2 } from "lucide-react";
+import { ChatComposer, DaySeparator, clockTime, dayLabel } from "@/components/chat/ChatParts";
+import { Avatar } from "@/components/ui/Avatar";
+import { InlineAlert, LoadingCard, LockedScreen } from "@/components/ui/Feedback";
+import { MessageDisplay } from "@/components/ui/MessageDisplay";
 import { createClientComponentClient } from "@/lib/supabase";
 import type { ChatMessage, Profile } from "@/lib/types";
-import { formatDateTime } from "@/lib/utils";
-import { LockedScreen, LoadingCard } from "@/components/ui/Feedback";
-import { MessageDisplay } from "@/components/ui/MessageDisplay";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 
 const supabase = createClientComponentClient();
@@ -35,7 +37,7 @@ export default function GlobalHubPage() {
     const hydrateWithSenders = async (rows: ChatMessage[]) => {
       const senderIds = Array.from(new Set(rows.map((row) => row.sender_id)));
       const { data: senders } = senderIds.length
-        ? await supabase.from("profiles").select("id, name, roll_no, programme, batch_year").in("id", senderIds)
+        ? await supabase.from("profiles").select("id, name, roll_no, programme, batch_year, avatar_url").in("id", senderIds)
         : { data: [] };
       const senderMap = new Map((Array.isArray(senders) ? senders : []).map((sender) => [sender.id, sender]));
       return rows.map((row) => ({ ...row, sender: senderMap.get(row.sender_id) }));
@@ -84,7 +86,7 @@ export default function GlobalHubPage() {
           const row = payload.new as unknown as ChatMessage;
           const { data: sender } = await supabase
             .from("profiles")
-            .select("id, name, roll_no, programme, batch_year")
+            .select("id, name, roll_no, programme, batch_year, avatar_url")
             .eq("id", row.sender_id)
             .single();
 
@@ -113,129 +115,138 @@ export default function GlobalHubPage() {
     };
   }, [profile]);
 
-  const onlineCount = useMemo(() => new Set(messages.map((message) => message.sender_id)).size, [messages]);
+  const participantCount = useMemo(() => new Set(messages.map((message) => message.sender_id)).size, [messages]);
 
   const handleDeleteMessage = async (messageId: string) => {
     if (!profile?.id) return;
-    
-    // Optimistic UI update
+
     const previousMessages = [...messages];
     setMessages((current) => current.filter((msg) => msg.id !== messageId));
 
     const { error: deleteError } = await supabase.from("messages").delete().eq("id", messageId).eq("sender_id", profile.id);
-    
     if (deleteError) {
       setError(deleteError.message);
-      // Revert on error
       setMessages(previousMessages);
     }
   };
 
-  const handleSendMessage = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSendMessage = async () => {
     if (!profile?.id || !inputText.trim()) return;
 
     setSending(true);
     setError(null);
-    const content = inputText.trim();
 
     const { error: insertError } = await supabase.from("messages").insert({
       room_id: roomId,
       sender_id: profile.id,
-      content,
+      content: inputText.trim(),
       is_anon: false,
     });
 
-    if (insertError) {
-      setError(insertError.message);
-    } else {
-      setInputText("");
-    }
+    if (insertError) setError(insertError.message);
+    else setInputText("");
     setSending(false);
   };
 
   if (!profile) return <LoadingCard />;
   if (profile.status !== "active") {
-    return <LockedScreen title="Network Hub locked" description="Only active users can access live chats. Please wait for approval before joining the conversation." />;
+    return <LockedScreen title="Chats locked" description="Only approved accounts can join the conversation. You'll get in as soon as an admin approves you." />;
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[var(--background)]">
-      <header className="flex h-14 shrink-0 items-center border-b border-[var(--border)] px-4 bg-[var(--surface-soft)] shadow-sm">
-        <Link href="/hub" className="rounded-lg p-2 text-[var(--muted)] transition-colors hover:bg-[var(--surface)] hover:text-white md:hidden">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border-default)] bg-[var(--bg-raised)] px-3">
+        <Link href="/hub" aria-label="Back to conversations" className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)] md:hidden">
           <ArrowLeft size={18} />
         </Link>
-        
-        <div className="flex-1 flex items-center justify-between px-2">
-          <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center font-bold text-sm text-[var(--muted)]">
-              <Hash size={16} />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold text-white leading-tight">Global Hub</h1>
-              <p className="text-[10px] font-medium text-[var(--muted)] leading-tight">{onlineCount || 1} active in feed</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--muted)]">
-            <Wifi size={12} className={syncing ? "text-amber-400" : "text-emerald-400"} />
-            {syncing ? "Syncing" : "Live"}
-          </div>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--mod-hub)]/12 text-[var(--mod-hub)]">
+          <Hash size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-sm font-semibold leading-tight text-[var(--fg-default)]">Global Hub</h1>
+          <p className="truncate text-xs leading-tight text-[var(--fg-muted)]">
+            {participantCount > 0 ? `${participantCount} ${participantCount === 1 ? "person" : "people"} in this conversation` : "Department-wide channel"}
+          </p>
         </div>
+        <span
+          className={cn(
+            "text-overline flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-1 text-[0.625rem]",
+            syncing ? "border-[var(--warning-border)] text-[var(--warning)]" : "border-[var(--success-border)] text-[var(--success)]",
+          )}
+        >
+          <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", syncing ? "bg-[var(--warning)]" : "bg-[var(--success)]")} />
+          {syncing ? "Connecting" : "Live"}
+        </span>
       </header>
 
-      <section className="flex-1 space-y-5 overflow-y-auto px-4 py-6">
-        {loading ? <LoadingCard title="Loading messages..." /> : null}
-        {error ? <p className="rounded-lg border border-red-800 bg-red-950/50 px-4 py-3 text-sm font-medium text-red-300">{error}</p> : null}
+      <section className="flex-1 overflow-y-auto bg-[var(--bg-inset)] px-3 py-4 sm:px-5" aria-label="Messages">
+        {loading ? <LoadingCard title="Loading messages…" /> : null}
+        <InlineAlert message={error} className="mb-3" />
+
+        {!loading && messages.length === 0 ? (
+          <p className="mt-10 text-center text-[0.8125rem] text-[var(--fg-muted)]">Nobody has posted here yet. Say hello to the department.</p>
+        ) : null}
 
         {!loading &&
-          messages.map((message) => {
+          messages.map((message, index) => {
             const isMe = message.sender_id === profile.id;
             const alias = message.sender?.name || message.sender?.roll_no || "Unknown";
+            const label = dayLabel(message.created_at);
+            const showDay = index === 0 || dayLabel(messages[index - 1].created_at) !== label;
+            const grouped = !showDay && index > 0 && messages[index - 1].sender_id === message.sender_id;
+
             return (
-              <article key={message.id} className={`flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-                <div className="mb-1.5 px-2 text-xs font-medium text-[var(--muted)]">
-                  <Link href={`/profile/${message.sender_id}`} className="hover:text-white hover:underline transition-colors">
-                    {alias}
-                  </Link>
-                </div>
-                <div className={`max-w-[88%] px-4 py-2.5 text-sm ${isMe ? "rounded-2xl rounded-tr-sm bg-[var(--accent)] text-black" : "rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface-soft)] text-white"}`}>
-                  <MessageDisplay content={message.content} />
-                </div>
-                <div className="mt-1.5 flex items-center gap-2 px-2 text-[11px] font-medium text-[var(--muted)]">
-                  <span>{formatDateTime(message.created_at)}</span>
+              <Fragment key={message.id}>
+                {showDay ? <DaySeparator label={label} /> : null}
+                <article className={cn("group flex items-end gap-2", isMe ? "flex-row-reverse" : "flex-row", grouped ? "mt-1" : "mt-3.5")}>
+                  {!isMe ? (
+                    grouped ? <span className="w-8 shrink-0" /> : (
+                      <Link href={`/profile/${message.sender_id}`} aria-label={`${alias}'s profile`} className="shrink-0">
+                        <Avatar name={alias} src={message.sender?.avatar_url} size={32} />
+                      </Link>
+                    )
+                  ) : null}
+
+                  <div className={cn("flex max-w-[85%] flex-col md:max-w-[70%]", isMe ? "items-end" : "items-start")}>
+                    {!isMe && !grouped ? (
+                      <Link href={`/profile/${message.sender_id}`} className="mb-1 px-1 text-xs font-semibold text-[var(--fg-muted)] hover:text-[var(--fg-default)] hover:underline">
+                        {alias}
+                      </Link>
+                    ) : null}
+                    <div
+                      className={cn(
+                        "px-3.5 py-2 text-[0.9375rem]",
+                        isMe
+                          ? "rounded-[var(--radius-xl)] rounded-br-[var(--radius-xs)] bg-[var(--accent)] text-[var(--accent-fg)]"
+                          : "rounded-[var(--radius-xl)] rounded-bl-[var(--radius-xs)] border border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-default)]",
+                      )}
+                    >
+                      <MessageDisplay content={message.content} />
+                      <p className={cn("mt-1 text-right text-[0.6875rem] tabular", isMe ? "opacity-70" : "text-[var(--fg-faint)]")}>
+                        <time dateTime={message.created_at}>{clockTime(message.created_at)}</time>
+                      </p>
+                    </div>
+                  </div>
+
                   {isMe ? (
-                    <button onClick={() => handleDeleteMessage(message.id)} className="text-[var(--muted)] hover:text-red-300" title="Delete message">
-                      <Trash2 size={11} />
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMessage(message.id)}
+                      aria-label="Delete message"
+                      title="Delete message"
+                      className="mb-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] opacity-0 transition-opacity hover:bg-[var(--error-muted)] hover:text-[var(--error)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                    >
+                      <Trash2 size={14} />
                     </button>
                   ) : null}
-                </div>
-              </article>
+                </article>
+              </Fragment>
             );
           })}
         <div ref={messagesEndRef} />
       </section>
 
-      <footer className="border-t border-[var(--border)] bg-[var(--surface)] p-4">
-        <form onSubmit={handleSendMessage} className="flex items-end gap-3">
-          <textarea
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void handleSendMessage(e);
-              }
-            }}
-            placeholder="Message the community chat"
-            className="min-h-[44px] w-full resize-none rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm font-medium text-white placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)] transition-colors"
-            rows={1}
-          />
-          <button type="submit" disabled={!inputText.trim() || sending} className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-black transition-colors hover:bg-[#bce600] disabled:opacity-50">
-            <Send size={18} />
-          </button>
-        </form>
-      </footer>
+      <ChatComposer value={inputText} onChange={setInputText} onSubmit={handleSendMessage} sending={sending} placeholder="Message the department" />
     </div>
   );
 }

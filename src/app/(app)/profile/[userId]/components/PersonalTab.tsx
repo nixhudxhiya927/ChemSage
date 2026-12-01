@@ -54,64 +54,64 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1">Personal Information</h2>
-        <p className="text-sm text-[var(--muted)]">Update your basic identity and biography details.</p>
+        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Personal Information</h2>
+        <p className="text-sm text-[var(--fg-muted)]">Update your basic identity and biography details.</p>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400 font-medium">
+        <div className="rounded-lg bg-[var(--error-muted)] border border-[var(--error-border)] p-4 text-sm text-[var(--error)] font-medium">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSave} className="space-y-6">
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-2 block">Full Name</label>
+              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Full Name</label>
               <input 
                 name="name"
                 value={formData.name}
                 onChange={handleChange}
                 required
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-white focus:border-[var(--accent)] outline-none transition-colors"
+                className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-3 py-2 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors"
               />
             </div>
             
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-2 block">Roll Number <span className="text-[10px] text-red-400 ml-1">(Read Only)</span></label>
+              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Roll Number <span className="text-[11px] text-[var(--error)] ml-1">(Read Only)</span></label>
               <input 
                 value={profile.roll_no}
                 disabled
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted)] cursor-not-allowed"
+                className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--fg-muted)] cursor-not-allowed"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-2 block">Batch Year</label>
+              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Batch Year</label>
               <input 
                 name="batch_year"
                 type="number"
                 value={formData.batch_year}
                 onChange={handleChange}
                 required
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-white focus:border-[var(--accent)] outline-none transition-colors"
+                className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-3 py-2 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors"
               />
             </div>
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-2 block">Programme</label>
+              <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Programme</label>
               <input 
                 value={profile.programme}
                 disabled
-                className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-soft)] px-3 py-2 text-sm text-[var(--muted)] cursor-not-allowed"
+                className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2 text-sm text-[var(--fg-muted)] cursor-not-allowed"
               />
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-bold uppercase tracking-wider text-[var(--muted)] mb-2 block">Biography</label>
+            <label className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] mb-2 block">Biography</label>
             <textarea 
               name="bio"
               value={formData.bio}
@@ -119,20 +119,20 @@ export default function PersonalTab({ profile, setProfile }: { profile: Profile;
               maxLength={255}
               rows={4}
               placeholder="Tell us a little bit about yourself..."
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 text-sm text-white focus:border-[var(--accent)] outline-none transition-colors resize-none"
+              className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] p-3 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors resize-none"
             />
-            <p className="text-right text-[10px] text-[var(--muted)] mt-1">{formData.bio.length} / 255</p>
+            <p className="text-right text-[11px] text-[var(--fg-muted)] mt-1">{formData.bio.length} / 255</p>
           </div>
         </div>
 
         <div className="flex items-center justify-between">
           <div>
-            {success && <span className="flex items-center gap-2 text-sm font-bold text-emerald-400"><CheckCircle2 size={16} /> Saved Successfully</span>}
+            {success && <span className="flex items-center gap-2 text-sm font-bold text-[var(--success)]"><CheckCircle2 size={16} /> Saved Successfully</span>}
           </div>
           <button 
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 rounded-lg bg-[var(--accent)] px-6 py-2.5 text-sm font-bold text-black transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
+            className="flex items-center gap-2 rounded-lg bg-[var(--accent)] px-6 py-2.5 text-sm font-bold text-[var(--accent-fg)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
           >
             <Save size={16} />
             {saving ? "Saving..." : "Save Changes"}

@@ -1,113 +1,261 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap");
 @import "tailwindcss";
 
+/* `dark:` follows the data-theme attribute set by the theme script in layout.tsx */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 /* ═══════════════════════════════════════════════════════════════════════════
-   ChemSAGE Design System v2.0 — Token Foundation
+   ChemSAGE Design System v3 — "Prussian & Chrome"
+
+   The palette is borrowed from the pigment shelf: Prussian blue ink on paper,
+   chrome yellow as the highlighter, and one historic pigment per module so a
+   colour band always tells you where you are.
+
+   Light is the default; dark is applied with [data-theme="dark"] on <html>.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ── Background Hierarchy (4 levels) ─────────────────────────────────── */
-  --bg-base:       #050505;
-  --bg-raised:     #0A0A0A;
-  --bg-overlay:    #111111;
-  --bg-subtle:     #161616;
+  color-scheme: light;
 
-  /* ── Foreground ──────────────────────────────────────────────────────── */
-  --fg-default:    #F5F5F5;
-  --fg-muted:      #8A8A8A;
-  --fg-faint:      #555555;
+  /* ── Surfaces ────────────────────────────────────────────────────────── */
+  --bg-base:    #f5f4f0; /* bench paper */
+  --bg-raised:  #ffffff; /* cards */
+  --bg-overlay: #ffffff; /* popovers, modals */
+  --bg-subtle:  #eeece6; /* hover fills, wells */
+  --bg-muted:   #e3e0d8; /* stronger fills, avatars */
+  --bg-inset:   #ebe9e3; /* recessed areas (chat canvas, table heads) */
 
-  /* ── Borders (3 levels) ──────────────────────────────────────────────── */
-  --border-default:  #1E1E1E;
-  --border-strong:   #2A2A2A;
-  --border-subtle:   #141414;
+  /* ── Ink ─────────────────────────────────────────────────────────────── */
+  --fg-default: #0d1b2e;
+  --fg-muted:   #46546a;
+  --fg-faint:   #6c778a;
 
-  /* ── Primary Accent ──────────────────────────────────────────────────── */
-  --accent:        #D4FF00;
-  --accent-hover:  #BCE600;
-  --accent-muted:  rgba(212, 255, 0, 0.12);
+  /* ── Rules ───────────────────────────────────────────────────────────── */
+  --border-subtle:  #e8e5de;
+  --border-default: #d9d5cb;
+  --border-strong:  #b9b4a7;
 
-  /* ── Semantic Colors ─────────────────────────────────────────────────── */
-  --success:       #34D399;
-  --success-muted: rgba(52, 211, 153, 0.12);
-  --success-border: rgba(52, 211, 153, 0.2);
+  /* ── Accent: Prussian blue ───────────────────────────────────────────── */
+  --accent:        #0f4c81;
+  --accent-hover:  #0b3b66;
+  --accent-fg:     #ffffff; /* text on an accent fill */
+  --accent-muted:  rgba(15, 76, 129, 0.08);
+  --accent-border: rgba(15, 76, 129, 0.28);
 
-  --warning:       #FBBF24;
-  --warning-muted: rgba(251, 191, 36, 0.12);
-  --warning-border: rgba(251, 191, 36, 0.2);
+  /* ── Highlighter: chrome yellow ──────────────────────────────────────── */
+  --highlight:       #f7c948;
+  --highlight-fg:    #2a2000;
+  --highlight-muted: rgba(247, 201, 72, 0.32);
 
-  --error:         #F87171;
-  --error-muted:   rgba(248, 113, 113, 0.12);
-  --error-border:  rgba(248, 113, 113, 0.2);
+  /* ── Semantic ────────────────────────────────────────────────────────── */
+  --success:        #1b7f53;
+  --success-muted:  rgba(27, 127, 83, 0.1);
+  --success-border: rgba(27, 127, 83, 0.28);
+  --success-solid:  #1b7f53;
 
-  --info:          #60A5FA;
-  --info-muted:    rgba(96, 165, 250, 0.12);
-  --info-border:   rgba(96, 165, 250, 0.2);
+  --warning:        #8f5b00;
+  --warning-muted:  rgba(184, 120, 0, 0.13);
+  --warning-border: rgba(143, 91, 0, 0.3);
+  --warning-solid:  #b87800;
 
-  /* ── Feature Colors (icons & badges) ─────────────────────────────────── */
-  --feat-schedule: #60A5FA;
-  --feat-groups:   #A78BFA;
-  --feat-vault:    #34D399;
-  --feat-tasks:    #FBBF24;
+  --error:        #c4321f;
+  --error-muted:  rgba(196, 50, 31, 0.08);
+  --error-border: rgba(196, 50, 31, 0.28);
+  --error-solid:  #c4321f;
+
+  --info:        #1568a6;
+  --info-muted:  rgba(21, 104, 166, 0.09);
+  --info-border: rgba(21, 104, 166, 0.28);
+
+  --on-solid: #ffffff; /* text on success/warning/error solids */
+
+  /* ── Module pigments ─────────────────────────────────────────────────── */
+  --mod-dashboard: var(--accent);
+  --mod-vault:     #17765a; /* viridian */
+  --mod-archive:   #b8500f; /* cadmium orange */
+  --mod-schedule:  #1272a6; /* cerulean */
+  --mod-hub:       #6243b8; /* cobalt violet */
+  --mod-groups:    #b02a63; /* rose madder */
+  --mod-tasks:     #5a7a0c; /* cadmium green */
+  --mod-admin:     #c4321f; /* vermilion */
+
+  /* ── Neutral tints (ink at low alpha; flips in dark) ─────────────────── */
+  --tint-1: rgba(13, 27, 46, 0.03);
+  --tint-2: rgba(13, 27, 46, 0.06);
+  --tint-3: rgba(13, 27, 46, 0.1);
+  --scrim:  rgba(13, 27, 46, 0.45);
+  --grid-line: rgba(13, 27, 46, 0.05);
+
+  /* ── Elevation ───────────────────────────────────────────────────────── */
+  --elev-sm: 0 1px 2px rgba(13, 27, 46, 0.06);
+  --elev-md: 0 6px 20px -6px rgba(13, 27, 46, 0.14), 0 1px 2px rgba(13, 27, 46, 0.06);
+  --elev-lg: 0 28px 56px -20px rgba(13, 27, 46, 0.28), 0 2px 6px rgba(13, 27, 46, 0.06);
+
+  /* ── Brand mark ──────────────────────────────────────────────────────── */
+  --logo-fill: #0f4c81;
+  --logo-ring: #f7c948;
+
+  /* ── Radii: crisp, like a printed label ──────────────────────────────── */
+  --radius-xs:  3px;
+  --radius-sm:  4px;
+  --radius-md:  6px;
+  --radius-lg:  10px;
+  --radius-xl:  14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --radius-full: 9999px;
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+  --content-max:     1240px;
+  --content-narrow:  720px;
+  --sidebar-width:   248px;
+  --sidebar-compact: 64px;
+  --panel-width:     320px;
+  --topbar-h:        56px;
+  --tabbar-h:        60px;
+  --page-pad:        16px;
+  /* Vertical space the shell takes away from full-height pages */
+  --shell-chrome: calc(var(--topbar-h) + var(--tabbar-h) + env(safe-area-inset-bottom) + var(--page-pad) * 2);
 
   /* ── Spacing (4px grid) ──────────────────────────────────────────────── */
-  --space-1:  4px;
-  --space-2:  8px;
-  --space-3:  12px;
-  --space-4:  16px;
-  --space-5:  20px;
-  --space-6:  24px;
-  --space-8:  32px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
 
-  /* ── Layout ──────────────────────────────────────────────────────────── */
-  --content-max:     1200px;
-  --content-narrow:  720px;
-  --sidebar-width:   240px;
-  --sidebar-compact: 56px;
-  --panel-width:     300px;
-
-  /* ── Radii ───────────────────────────────────────────────────────────── */
-  --radius-sm:  6px;
-  --radius-md:  8px;
-  --radius-lg:  12px;
-  --radius-xl:  16px;
-  --radius-full: 9999px;
-
-  /* ── Transitions ─────────────────────────────────────────────────────── */
-  --ease-out:       cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast:    100ms;
+  /* ── Motion ──────────────────────────────────────────────────────────── */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 100ms;
   --duration-default: 150ms;
-  --duration-medium:  250ms;
-  --duration-slow:    350ms;
+  --duration-medium: 250ms;
+  --duration-slow: 350ms;
 
-  /* ── Legacy aliases (backward compat while migrating pages) ──────────── */
-  --background:    var(--bg-base);
-  --foreground:    var(--fg-default);
-  --muted:         var(--fg-muted);
-  --surface:       var(--bg-overlay);
-  --surface-soft:  var(--bg-subtle);
-  --border:        var(--border-default);
+  /* ── Legacy aliases ──────────────────────────────────────────────────── */
+  --background:   var(--bg-base);
+  --foreground:   var(--fg-default);
+  --muted:        var(--fg-muted);
+  --surface:      var(--bg-raised);
+  --surface-soft: var(--bg-subtle);
+  --border:       var(--border-default);
+  --feat-schedule: var(--mod-schedule);
+  --feat-groups:   var(--mod-groups);
+  --feat-vault:    var(--mod-vault);
+  --feat-tasks:    var(--mod-tasks);
 }
 
-/* ═══ Tailwind Theme Integration ═══════════════════════════════════════════ */
+@media (min-width: 768px) {
+  :root {
+    --page-pad: 24px;
+    --shell-chrome: calc(var(--topbar-h) + var(--page-pad) * 2);
+  }
+}
 
-@theme {
+@media (min-width: 1024px) {
+  :root {
+    --page-pad: 32px;
+  }
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-base:    #0a111c;
+  --bg-raised:  #0f1927;
+  --bg-overlay: #132033;
+  --bg-subtle:  #17263b;
+  --bg-muted:   #203350;
+  --bg-inset:   #070d16;
+
+  --fg-default: #e8eef6;
+  --fg-muted:   #9baabf;
+  --fg-faint:   #73839a;
+
+  --border-subtle:  #152233;
+  --border-default: #1f2f45;
+  --border-strong:  #30455f;
+
+  /* In the dark the highlighter becomes the accent */
+  --accent:        #f7c948;
+  --accent-hover:  #ffd86b;
+  --accent-fg:     #15120a;
+  --accent-muted:  rgba(247, 201, 72, 0.12);
+  --accent-border: rgba(247, 201, 72, 0.32);
+
+  --highlight:       #f7c948;
+  --highlight-fg:    #15120a;
+  --highlight-muted: rgba(247, 201, 72, 0.22);
+
+  --success:        #4ccb94;
+  --success-muted:  rgba(76, 203, 148, 0.12);
+  --success-border: rgba(76, 203, 148, 0.28);
+  --success-solid:  #1f9a69;
+
+  --warning:        #f2b84b;
+  --warning-muted:  rgba(242, 184, 75, 0.12);
+  --warning-border: rgba(242, 184, 75, 0.3);
+  --warning-solid:  #c98a10;
+
+  --error:        #ff7b66;
+  --error-muted:  rgba(255, 123, 102, 0.12);
+  --error-border: rgba(255, 123, 102, 0.3);
+  --error-solid:  #d8442e;
+
+  --info:        #62b4ec;
+  --info-muted:  rgba(98, 180, 236, 0.12);
+  --info-border: rgba(98, 180, 236, 0.28);
+
+  --mod-vault:    #4fc79a;
+  --mod-archive:  #f59e57;
+  --mod-schedule: #5fb8ec;
+  --mod-hub:      #a794f5;
+  --mod-groups:   #f283b4;
+  --mod-tasks:    #a8cf45;
+  --mod-admin:    #ff7b66;
+
+  --tint-1: rgba(232, 238, 246, 0.03);
+  --tint-2: rgba(232, 238, 246, 0.06);
+  --tint-3: rgba(232, 238, 246, 0.1);
+  --scrim:  rgba(3, 7, 13, 0.72);
+  --grid-line: rgba(232, 238, 246, 0.04);
+
+  --elev-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elev-md: 0 8px 24px -8px rgba(0, 0, 0, 0.6), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --elev-lg: 0 32px 64px -20px rgba(0, 0, 0, 0.75), 0 2px 6px rgba(0, 0, 0, 0.4);
+
+  --logo-fill: #f7c948;
+  --logo-ring: #0a111c;
+}
+
+/* ═══ Tailwind theme ═══════════════════════════════════════════════════════ */
+
+@theme inline {
   --color-background: var(--bg-base);
   --color-foreground: var(--fg-default);
   --color-accent: var(--accent);
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "Space Mono", monospace;
+
+  --font-sans: var(--font-plex-sans), "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-plex-cond), "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --shadow-xs: var(--elev-sm);
+  --shadow-sm: var(--elev-sm);
+  --shadow-md: var(--elev-md);
+  --shadow-lg: var(--elev-lg);
+  --shadow-xl: var(--elev-lg);
+  --shadow-2xl: var(--elev-lg);
 }
 
-/* ═══ Reset & Base ═════════════════════════════════════════════════════════ */
+/* ═══ Base ═════════════════════════════════════════════════════════════════ */
 
 * {
   -webkit-tap-highlight-color: transparent;
   scrollbar-width: thin;
-  scrollbar-color: var(--border-default) transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 html,
@@ -117,6 +265,7 @@ body {
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -127,35 +276,77 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 3px; }
+::selection {
+  background: var(--highlight);
+  color: var(--highlight-fg);
+}
 
-/* ═══ Typography Utilities ═════════════════════════════════════════════════ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+[role="button"],
+summary,
+select,
+label[for] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: content-box; }
+
+/* Native pickers keep their own glyph; make it readable on both themes */
+input[type="date"],
+input[type="time"] {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ═══ Typography ═══════════════════════════════════════════════════════════ */
 
 @utility text-display {
-  font-size: 2.25rem;
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: -0.025em;
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
   color: var(--fg-default);
 }
 
 @utility text-h1 {
-  font-size: 1.5rem;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
   color: var(--fg-default);
 }
 
 @utility text-h2 {
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.25;
   color: var(--fg-default);
 }
 
@@ -180,9 +371,11 @@ body {
   color: var(--fg-muted);
 }
 
+/* The "label data" voice: small mono caps, as printed under a reagent name */
 @utility text-overline {
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -190,40 +383,51 @@ body {
 }
 
 @utility text-mono {
-  font-family: "Space Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
-/* ═══ Keyframe Animations ══════════════════════════════════════════════════ */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
 
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes slide-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes slide-down { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes scale-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
-@keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sheet-up { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
-@keyframes msg-in-left { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes msg-in-right { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
-@keyframes slide-in-right { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
-@keyframes spinner { to { transform: rotate(360deg); } }
+/* ═══ Surfaces & patterns ══════════════════════════════════════════════════ */
 
-@utility animate-fade-in { animation: fade-in var(--duration-slow) ease-out both; }
-@utility animate-slide-up { animation: slide-up var(--duration-slow) var(--ease-out) both; }
-@utility animate-slide-down { animation: slide-down var(--duration-slow) ease-out both; }
-@utility animate-scale-in { animation: scale-in var(--duration-medium) ease-out both; }
-@utility animate-backdrop-enter { animation: backdrop-enter var(--duration-medium) ease-out both; }
-@utility animate-sheet-up { animation: sheet-up var(--duration-slow) var(--ease-out) both; }
-@utility animate-msg-left { animation: msg-in-left var(--duration-medium) ease-out both; }
-@utility animate-msg-right { animation: msg-in-right var(--duration-medium) ease-out both; }
-@utility animate-slide-in-right { animation: slide-in-right var(--duration-slow) var(--ease-out) both; }
-@utility animate-spinner { animation: spinner 0.6s linear infinite; }
-@utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+/* Lab-notebook grid, used behind the hero and the auth screens */
+@utility paper-grid {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
 
-/* ═══ Legacy Utility Aliases (backward compat) ═════════════════════════════ */
+/* Chrome-yellow marker stroke behind a word */
+@utility marker {
+  background-image: linear-gradient(transparent 58%, var(--highlight-muted) 58%, var(--highlight-muted) 92%, transparent 92%);
+  background-repeat: no-repeat;
+  padding-inline: 0.08em;
+}
 
+/* Full-height working area inside the app shell (file explorer, chats, timetable) */
+@utility h-shell {
+  height: calc(100dvh - var(--shell-chrome));
+  min-height: 420px;
+}
+
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Legacy surface helpers kept for older markup */
 @utility glass {
-  background: var(--bg-overlay);
+  background: var(--bg-raised);
   border: 1px solid var(--border-default);
 }
 
@@ -237,8 +441,70 @@ body {
 }
 
 @utility text-gradient {
-  background: linear-gradient(90deg, #D4FF00 0%, #a3d900 100%);
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--accent);
 }
+
+/* ═══ Markdown inside chat bubbles ═════════════════════════════════════════ */
+
+.md-content {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.md-content p { margin: 0; }
+.md-content p + p { margin-top: 0.4em; }
+.md-content a { text-decoration: underline; text-underline-offset: 2px; }
+.md-content ul,
+.md-content ol { margin: 0.25em 0; padding-left: 1.25em; }
+.md-content ul { list-style: disc; }
+.md-content ol { list-style: decimal; }
+.md-content code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, currentColor 12%, transparent);
+}
+.md-content pre {
+  margin: 0.4em 0;
+  padding: 0.6em 0.75em;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  overflow-x: auto;
+}
+.md-content pre code { padding: 0; background: none; }
+.md-content img { max-width: 100%; max-height: 320px; border-radius: var(--radius-md); }
+.md-content blockquote {
+  margin: 0.3em 0;
+  padding-left: 0.75em;
+  border-left: 2px solid color-mix(in oklab, currentColor 35%, transparent);
+}
+.md-content .katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
+
+/* ═══ Motion ═══════════════════════════════════════════════════════════════ */
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes slide-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+@keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: translateY(0); } }
+@keyframes msg-in-left { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes msg-in-right { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
+@keyframes spinner { to { transform: rotate(360deg); } }
+@keyframes spectrum-scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+@keyframes skeleton { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+@utility animate-fade-in { animation: fade-in var(--duration-slow) ease-out both; }
+@utility animate-fade-in-up { animation: slide-up var(--duration-medium) var(--ease-out) both; }
+@utility animate-slide-up { animation: slide-up var(--duration-slow) var(--ease-out) both; }
+@utility animate-slide-down { animation: slide-down var(--duration-medium) ease-out both; }
+@utility animate-scale-in { animation: scale-in var(--duration-medium) var(--ease-out) both; }
+@utility animate-backdrop-enter { animation: backdrop-enter var(--duration-medium) ease-out both; }
+@utility animate-sheet-up { animation: sheet-up var(--duration-slow) var(--ease-out) both; }
+@utility animate-msg-left { animation: msg-in-left var(--duration-medium) ease-out both; }
+@utility animate-msg-right { animation: msg-in-right var(--duration-medium) ease-out both; }
+@utility animate-slide-in-right { animation: slide-in-right var(--duration-slow) var(--ease-out) both; }
+@utility animate-spinner { animation: spinner 0.7s linear infinite; }
+@utility animate-spectrum-scan { animation: spectrum-scan 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@utility animate-skeleton { animation: skeleton 1.6s ease-in-out infinite; }

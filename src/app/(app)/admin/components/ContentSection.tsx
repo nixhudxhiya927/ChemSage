@@ -70,24 +70,24 @@ export default function ContentSection({ resources, setResources, papers, setPap
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1">Content Moderation</h2>
-        <p className="text-sm text-[var(--muted)]">Manage resources, past papers, and soft-deleted files.</p>
+        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Content Moderation</h2>
+        <p className="text-sm text-[var(--fg-muted)]">Manage resources, past papers, and soft-deleted files.</p>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
-          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
           <input 
             value={search} 
             onChange={(e) => setSearch(e.target.value)} 
             placeholder="Search resources by title or subject..." 
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] py-2.5 pl-11 pr-4 text-sm font-medium text-white outline-none transition-colors focus:border-[var(--accent)]" 
+            className="w-full rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] py-2.5 pl-11 pr-4 text-sm font-medium text-[var(--fg-default)] outline-none transition-colors focus:border-[var(--accent)]" 
           />
         </div>
         <select 
           value={filterType} 
           onChange={(e) => setFilterType(e.target.value as any)} 
-          className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm font-medium text-white outline-none transition-colors focus:border-[var(--accent)]"
+          className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none transition-colors focus:border-[var(--accent)]"
         >
           <option value="All">All Types</option>
           <option value="resource">Resource Vault</option>
@@ -96,7 +96,7 @@ export default function ContentSection({ resources, setResources, papers, setPap
         <select 
           value={filterStatus} 
           onChange={(e) => setFilterStatus(e.target.value as any)} 
-          className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm font-medium text-white outline-none transition-colors focus:border-[var(--accent)]"
+          className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-4 py-2.5 text-sm font-medium text-[var(--fg-default)] outline-none transition-colors focus:border-[var(--accent)]"
         >
           <option value="All">All Statuses</option>
           <option value="active">Active</option>
@@ -104,26 +104,26 @@ export default function ContentSection({ resources, setResources, papers, setPap
         </select>
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)]">
         {filteredContent.length === 0 ? (
           <div className="p-8"><EmptyState title="No content found" description="Try adjusting your filters." /></div>
         ) : (
-          <div className="divide-y divide-[var(--border)] max-h-[800px] overflow-y-auto">
+          <div className="divide-y divide-[var(--border-default)] max-h-[800px] overflow-y-auto">
             {filteredContent.map((item) => {
               const isDeleted = item.status === "deleted";
               return (
-                <div key={item.id} className={`flex flex-col sm:flex-row sm:items-center justify-between p-5 gap-4 transition-colors hover:bg-[var(--surface-soft)] ${isDeleted ? "opacity-70" : ""}`}>
+                <div key={item.id} className={`flex flex-col sm:flex-row sm:items-center justify-between p-5 gap-4 transition-colors hover:bg-[var(--bg-subtle)] ${isDeleted ? "opacity-70" : ""}`}>
                   <div className="flex gap-4">
-                    <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--background)] border border-[var(--border)]">
-                      {item.itemType === "resource" ? <FolderOpen size={18} className="text-[var(--accent)]" /> : <FileText size={18} className="text-blue-400" />}
+                    <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-base)] border border-[var(--border-default)]">
+                      {item.itemType === "resource" ? <FolderOpen size={18} className="text-[var(--accent)]" /> : <FileText size={18} className="text-[var(--info)]" />}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className={`text-base font-bold ${isDeleted ? "text-[var(--muted)] line-through" : "text-white"}`}>{item.title}</p>
-                        {isDeleted && <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-400">Trash</span>}
+                        <p className={`text-base font-bold ${isDeleted ? "text-[var(--fg-muted)] line-through" : "text-[var(--fg-default)]"}`}>{item.title}</p>
+                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-[11px] font-bold uppercase text-[var(--error)]">Trash</span>}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                        <span className="font-medium text-white/70">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--fg-muted)]">
+                        <span className="font-medium text-[var(--fg-muted)]">
                           {item.itemType === "resource" ? item.category : `${item.exam_type} • ${item.semester} ${item.year}`}
                         </span>
                         <span>•</span>
@@ -133,7 +133,7 @@ export default function ContentSection({ resources, setResources, papers, setPap
                       </div>
                       
                       {/* Stats */}
-                      <div className="mt-2 flex items-center gap-4 text-xs font-medium text-[var(--muted)]">
+                      <div className="mt-2 flex items-center gap-4 text-xs font-medium text-[var(--fg-muted)]">
                         <div className="flex items-center gap-1.5"><Download size={12} /> {item.download_count || 0}</div>
                         <div className="flex items-center gap-1.5"><Star size={12} /> N/A</div>
                         <div className="flex items-center gap-1.5"><FileBox size={12} /> {(item.file_size ? (item.file_size / 1024 / 1024).toFixed(1) : 0)} MB</div>
@@ -146,13 +146,13 @@ export default function ContentSection({ resources, setResources, papers, setPap
                       <>
                         <button 
                           onClick={() => handleSoftDelete(item)}
-                          className="flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-400 transition-colors hover:bg-emerald-500/20"
+                          className="flex items-center gap-2 rounded-lg bg-[var(--success-muted)] px-3 py-2 text-xs font-bold text-[var(--success)] transition-colors hover:bg-[var(--success-muted)]"
                         >
                           <RotateCcw size={14} /> Restore
                         </button>
                         <button 
                           onClick={() => handleHardDelete(item)}
-                          className="flex items-center gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs font-bold text-red-400 transition-colors hover:bg-red-500/20"
+                          className="flex items-center gap-2 rounded-lg border border-[var(--error-border)] bg-[var(--error-muted)] px-3 py-2 text-xs font-bold text-[var(--error)] transition-colors hover:bg-[var(--error-muted)]"
                         >
                           <AlertTriangle size={14} /> Delete Forever
                         </button>
@@ -160,7 +160,7 @@ export default function ContentSection({ resources, setResources, papers, setPap
                     ) : (
                       <button 
                         onClick={() => handleSoftDelete(item)}
-                        className="flex items-center gap-2 rounded-lg bg-[var(--background)] border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:text-red-400 hover:border-red-500/30"
+                        className="flex items-center gap-2 rounded-lg bg-[var(--bg-base)] border border-[var(--border-default)] px-3 py-2 text-xs font-bold text-[var(--fg-muted)] transition-colors hover:text-[var(--error)] hover:border-[var(--error-border)]"
                       >
                         <Trash2 size={14} /> Send to Trash
                       </button>

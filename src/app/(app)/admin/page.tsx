@@ -146,16 +146,16 @@ export default function AdminPage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`group relative flex w-full min-w-max items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold transition-all ${
                     isActive 
-                      ? "bg-[var(--accent)] text-black shadow-sm" 
-                      : "text-[var(--muted)] hover:bg-[var(--surface-soft)] hover:text-white"
+                      ? "bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm" 
+                      : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
                   }`}
                 >
-                  <Icon size={18} className={isActive ? "text-black" : "text-[var(--muted)] group-hover:text-white transition-colors"} />
+                  <Icon size={18} className={isActive ? "text-[var(--accent-fg)]" : "text-[var(--fg-muted)] group-hover:text-[var(--fg-default)] transition-colors"} />
                   {tab.label}
                   
                   {tab.id === "Pending Approvals" && pendingUsers.length > 0 && (
-                    <span className={`ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                      isActive ? "bg-black text-[var(--accent)]" : "bg-[var(--accent)] text-black"
+                    <span className={`ml-auto flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${
+                      isActive ? "bg-[var(--bg-inset)] text-[var(--accent)]" : "bg-[var(--accent)] text-[var(--accent-fg)]"
                     }`}>
                       {pendingUsers.length}
                     </span>

@@ -78,12 +78,12 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1">Academic Identity</h2>
-        <p className="text-sm text-[var(--muted)]">Manage your research interests and preferred coursework.</p>
+        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Academic Identity</h2>
+        <p className="text-sm text-[var(--fg-muted)]">Manage your research interests and preferred coursework.</p>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400 font-medium">
+        <div className="rounded-lg bg-[var(--error-muted)] border border-[var(--error-border)] p-4 text-sm text-[var(--error)] font-medium">
           {error}
         </div>
       )}
@@ -91,8 +91,8 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
       <form onSubmit={handleSave} className="space-y-6">
         
         {/* Research Interests */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-          <h3 className="text-sm font-bold text-white mb-4">Research Interests</h3>
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
+          <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Research Interests</h3>
           
           {isOwner && (
             <div className="flex items-center gap-2 mb-4">
@@ -101,12 +101,12 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
                 onChange={(e) => setInterestInput(e.target.value)}
                 onKeyDown={(e) => addChip(e, 'interests')}
                 placeholder="Type an interest and press Enter (e.g. Organic Synthesis)"
-                className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-white focus:border-[var(--accent)] outline-none transition-colors"
+                className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-3 py-2 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors"
               />
               <button 
                 type="button"
                 onClick={(e) => addChip(e, 'interests')}
-                className="p-2.5 rounded-lg bg-[var(--surface-soft)] text-white hover:bg-[var(--surface)] transition-colors border border-[var(--border)]"
+                className="p-2.5 rounded-lg bg-[var(--bg-subtle)] text-[var(--fg-default)] hover:bg-[var(--bg-raised)] transition-colors border border-[var(--border-default)]"
               >
                 <Plus size={16} />
               </button>
@@ -115,16 +115,16 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
 
           <div className="flex flex-wrap gap-2">
             {interests.length === 0 ? (
-              <span className="text-sm text-[var(--muted)]">No research interests listed.</span>
+              <span className="text-sm text-[var(--fg-muted)]">No research interests listed.</span>
             ) : (
               interests.map((interest, i) => (
-                <div key={i} className="flex items-center gap-1.5 rounded-full bg-[var(--surface-soft)] pl-3 pr-1.5 py-1 text-xs font-medium text-white border border-[var(--border)]">
+                <div key={i} className="flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] pl-3 pr-1.5 py-1 text-xs font-medium text-[var(--fg-default)] border border-[var(--border-default)]">
                   {interest}
                   {isOwner && (
                     <button 
                       type="button" 
                       onClick={() => removeChip(i, 'interests')}
-                      className="rounded-full p-0.5 hover:bg-[var(--background)] text-[var(--muted)] hover:text-red-400 transition-colors"
+                      className="rounded-full p-0.5 hover:bg-[var(--bg-base)] text-[var(--fg-muted)] hover:text-[var(--error)] transition-colors"
                     >
                       <X size={12} />
                     </button>
@@ -136,8 +136,8 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
         </div>
 
         {/* Preferred Subjects */}
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-          <h3 className="text-sm font-bold text-white mb-4">Preferred Subjects</h3>
+        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
+          <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Preferred Subjects</h3>
           
           {isOwner && (
             <div className="flex items-center gap-2 mb-4">
@@ -146,12 +146,12 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
                 onChange={(e) => setSubjectInput(e.target.value)}
                 onKeyDown={(e) => addChip(e, 'subjects')}
                 placeholder="Type a subject code and press Enter (e.g. CY1010)"
-                className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-white focus:border-[var(--accent)] outline-none transition-colors"
+                className="flex-1 rounded-lg border border-[var(--border-default)] bg-[var(--bg-base)] px-3 py-2 text-sm text-[var(--fg-default)] focus:border-[var(--accent)] outline-none transition-colors"
               />
               <button 
                 type="button"
                 onClick={(e) => addChip(e, 'subjects')}
-                className="p-2.5 rounded-lg bg-[var(--surface-soft)] text-white hover:bg-[var(--surface)] transition-colors border border-[var(--border)]"
+                className="p-2.5 rounded-lg bg-[var(--bg-subtle)] text-[var(--fg-default)] hover:bg-[var(--bg-raised)] transition-colors border border-[var(--border-default)]"
               >
                 <Plus size={16} />
               </button>
@@ -160,16 +160,16 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
 
           <div className="flex flex-wrap gap-2">
             {subjects.length === 0 ? (
-              <span className="text-sm text-[var(--muted)]">No preferred subjects listed.</span>
+              <span className="text-sm text-[var(--fg-muted)]">No preferred subjects listed.</span>
             ) : (
               subjects.map((subject, i) => (
-                <div key={i} className="flex items-center gap-1.5 rounded-full bg-[var(--surface-soft)] pl-3 pr-1.5 py-1 text-xs font-medium text-white border border-[var(--border)]">
+                <div key={i} className="flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] pl-3 pr-1.5 py-1 text-xs font-medium text-[var(--fg-default)] border border-[var(--border-default)]">
                   {subject}
                   {isOwner && (
                     <button 
                       type="button" 
                       onClick={() => removeChip(i, 'subjects')}
-                      className="rounded-full p-0.5 hover:bg-[var(--background)] text-[var(--muted)] hover:text-red-400 transition-colors"
+                      className="rounded-full p-0.5 hover:bg-[var(--bg-base)] text-[var(--fg-muted)] hover:text-[var(--error)] transition-colors"
                     >
                       <X size={12} />
                     </button>
@@ -183,12 +183,12 @@ export default function AcademicTab({ profile, setProfile, isOwner }: { profile:
         {isOwner && (
           <div className="flex items-center justify-between">
             <div>
-              {success && <span className="flex items-center gap-2 text-sm font-bold text-emerald-400"><CheckCircle2 size={16} /> Saved Successfully</span>}
+              {success && <span className="flex items-center gap-2 text-sm font-bold text-[var(--success)]"><CheckCircle2 size={16} /> Saved Successfully</span>}
             </div>
             <button 
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-[var(--accent)] px-6 py-2.5 text-sm font-bold text-black transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-lg bg-[var(--accent)] px-6 py-2.5 text-sm font-bold text-[var(--accent-fg)] transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
             >
               <Save size={16} />
               {saving ? "Saving..." : "Save Changes"}

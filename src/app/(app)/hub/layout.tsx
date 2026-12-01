@@ -1,17 +1,20 @@
-import { ReactNode } from "react";
+"use client";
+
+import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import DirectChatsSidebar from "./DirectChatsSidebar";
+import { cn } from "@/lib/utils";
 
 export default function HubLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  // On a phone there is room for one pane: the list at /hub, the conversation everywhere else.
+  const isIndex = pathname === "/hub";
+
   return (
-    <div className="h-[calc(100vh-160px)] min-h-[600px] w-full">
-      <div className="mx-auto flex h-full w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)] shadow-lg">
-        {/* Left Sidebar for DMs and Navigation */}
-        <DirectChatsSidebar />
-        
-        {/* Main Content Area */}
-        <div className="flex min-w-0 flex-1 flex-col bg-[var(--background)] relative">
-          {children}
-        </div>
+    <div className="h-shell w-full">
+      <div className="flex h-full w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)]">
+        <DirectChatsSidebar className={isIndex ? "flex" : "hidden md:flex"} />
+        <div className={cn("min-w-0 flex-1 flex-col", isIndex ? "hidden md:flex" : "flex")}>{children}</div>
       </div>
     </div>
   );

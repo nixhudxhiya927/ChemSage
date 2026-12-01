@@ -63,7 +63,7 @@ export default function FolderSection({ folders, setFolders, logAdminAction }: F
       return (
         <div key={node.id} className="select-none">
           <div 
-            className="flex items-center justify-between py-2.5 px-4 hover:bg-[var(--surface-soft)] transition-colors border-b border-[var(--border)]/50 group"
+            className="flex items-center justify-between py-2.5 px-4 hover:bg-[var(--bg-subtle)] transition-colors border-b border-[var(--border-default)]/50 group"
             style={{ paddingLeft: `${Math.max(1, depth * 1.5 + 1)}rem` }}
           >
             <div 
@@ -72,25 +72,25 @@ export default function FolderSection({ folders, setFolders, logAdminAction }: F
             >
               <div className="w-5 flex justify-center">
                 {hasChildren ? (
-                  <ChevronRight size={14} className={`text-[var(--muted)] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                  <ChevronRight size={14} className={`text-[var(--fg-muted)] transition-transform ${isExpanded ? "rotate-90" : ""}`} />
                 ) : (
-                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--border)]" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--border-default)]" />
                 )}
               </div>
-              <Folder size={16} className={node.type === "general" ? "text-[var(--accent)]" : "text-blue-400"} />
-              <span className="text-sm font-bold text-white">{node.name}</span>
-              <span className="ml-2 rounded-md bg-[var(--background)] border border-[var(--border)] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[var(--muted)]">
+              <Folder size={16} className={node.type === "general" ? "text-[var(--accent)]" : "text-[var(--info)]"} />
+              <span className="text-sm font-bold text-[var(--fg-default)]">{node.name}</span>
+              <span className="ml-2 rounded-md bg-[var(--bg-base)] border border-[var(--border-default)] px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
                 {node.type}
               </span>
             </div>
             
             <div className="flex items-center gap-4 opacity-0 group-hover:opacity-100 transition-opacity">
-              <span className="text-xs text-[var(--muted)] hidden sm:block">Created {formatDateTime(node.created_at)}</span>
+              <span className="text-xs text-[var(--fg-muted)] hidden sm:block">Created {formatDateTime(node.created_at)}</span>
               <div className="flex items-center gap-1">
-                <button className="p-1.5 text-[var(--muted)] hover:text-white rounded-md hover:bg-white/5 transition-colors">
+                <button className="p-1.5 text-[var(--fg-muted)] hover:text-[var(--fg-default)] rounded-md hover:bg-[var(--tint-2)] transition-colors">
                   <Settings2 size={14} />
                 </button>
-                <button onClick={() => handleDeleteFolder(node)} className="p-1.5 text-[var(--muted)] hover:text-red-400 rounded-md hover:bg-red-500/10 transition-colors">
+                <button onClick={() => handleDeleteFolder(node)} className="p-1.5 text-[var(--fg-muted)] hover:text-[var(--error)] rounded-md hover:bg-[var(--error-muted)] transition-colors">
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -111,18 +111,18 @@ export default function FolderSection({ folders, setFolders, logAdminAction }: F
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-white mb-1">Folder Manager</h2>
-          <p className="text-sm text-[var(--muted)]">Organize the academic hierarchy for the platform.</p>
+          <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Folder Manager</h2>
+          <p className="text-sm text-[var(--fg-muted)]">Organize the academic hierarchy for the platform.</p>
         </div>
-        <button className="flex items-center justify-center gap-2 rounded-lg bg-white/5 border border-white/10 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-white/10 active:scale-[0.97]">
+        <button className="flex items-center justify-center gap-2 rounded-lg bg-[var(--tint-2)] border border-[var(--border-default)] px-4 py-2 text-sm font-bold text-[var(--fg-default)] transition-colors hover:bg-[var(--tint-3)] active:scale-[0.97]">
           <Plus size={16} /> New Root Folder
         </button>
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-        <div className="bg-[var(--surface-soft)] px-4 py-3 border-b border-[var(--border)] flex items-center gap-2">
-          <FolderTree size={16} className="text-[var(--muted)]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Platform Directory Structure</span>
+      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-hidden">
+        <div className="bg-[var(--bg-subtle)] px-4 py-3 border-b border-[var(--border-default)] flex items-center gap-2">
+          <FolderTree size={16} className="text-[var(--fg-muted)]" />
+          <span className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)]">Platform Directory Structure</span>
         </div>
         <div className="flex flex-col">
           {renderTree(folderTree)}

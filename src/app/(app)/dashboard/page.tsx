@@ -2,32 +2,24 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { 
-  CheckCircle2, 
-  CalendarClock, 
-  FileText, 
-  Users, 
-  Plus, 
-  Upload, 
-  UserPlus, 
-  Calendar,
-  ArrowRight,
-  MessageSquare,
-  FolderOpen,
-  ClipboardList,
-  BadgeCheck,
-  Search,
-  BookOpen
+import {
+  ArrowRight, CalendarDays, CheckCircle2, Clock, FileText, FolderOpen, ListChecks, MapPin, MessageSquare, Plus, Upload,
+  type LucideIcon,
 } from "lucide-react";
-import { LoadingCard, LockedScreen } from "@/components/ui/Feedback";
-import { Card, StatCard } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { navItems } from "@/components/navItems";
+import { Avatar } from "@/components/ui/Avatar";
+import { Badge, PriorityBadge } from "@/components/ui/Badge";
+import { ButtonLink } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { LockedScreen, Skeleton } from "@/components/ui/Feedback";
 import { createClientComponentClient } from "@/lib/supabase";
-import type { ScheduleEntry, Room } from "@/lib/types";
-import { formatTime, timeAgo, cn } from "@/lib/utils";
+import type { ScheduleEntry } from "@/lib/types";
+import { cn, describeDue, formatBadge, formatTime, minutesOf, timeAgo } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 
 const supabase = createClientComponentClient();
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 interface TaskItem {
   id: string;
@@ -37,49 +29,51 @@ interface TaskItem {
   dueDate: string | null;
 }
 
-interface ResourceItem {
+interface ResourceRow {
   id: string;
   title: string;
   category: string;
   created_at: string;
-  uploader?: {
-    name: string;
-  };
+  uploader?: { name: string } | null;
 }
 
-interface MessageItem {
+interface MessageRow {
   id: string;
   content: string;
   created_at: string;
   is_anon: boolean;
-  sender?: {
-    name: string;
-  };
-  room?: {
-    name: string;
-  };
+  room_id: string;
+  sender?: { name: string } | null;
+  room?: { name: string } | null;
 }
+
+const toneClass = { error: "text-[var(--error)]", warning: "text-[var(--warning)]", neutral: "text-[var(--fg-muted)]" } as const;
 
 export default function DashboardPage() {
   const { profile } = useAuth();
   const [loading, setLoading] = useState(true);
-  
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [schedule, setSchedule] = useState<ScheduleEntry[]>([]);
-  const [resources, setResources] = useState<ResourceItem[]>([]);
-  const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [groups, setGroups] = useState<Room[]>([]);
-  
+  const [resources, setResources] = useState<ResourceRow[]>([]);
+  const [messages, setMessages] = useState<MessageRow[]>([]);
+
+  // Re-evaluate "now" every minute so the timetable keeps up with the clock
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const interval = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(interval);
+  }, []);
+
   useEffect(() => {
     if (!profile || profile.status !== "active") return;
-    
+
     const loadData = async () => {
-      const [tasksRes, schedRes, resRes, msgRes, groupRes] = await Promise.all([
+      const [tasksRes, schedRes, resRes, msgRes] = await Promise.all([
         supabase.from("tasks")
           .select("id, title, priority, status, due_date")
           .eq("user_id", profile.id)
           .order("created_at", { ascending: false })
-          .limit(50),
+          .limit(100),
         supabase.from("schedule")
           .select("id, subject, room_no, start_time, end_time, day_of_week, user_id, type")
           .eq("user_id", profile.id)
@@ -91,362 +85,411 @@ export default function DashboardPage() {
         supabase.from("messages")
           .select("id, content, created_at, sender_id, room_id, is_anon, sender:profiles!sender_id(name), room:rooms!room_id(name)")
           .order("created_at", { ascending: false })
-          .limit(4),
-        supabase.from("rooms")
-          .select("id, name, description, created_at, created_by, is_public")
-          .order("created_at", { ascending: false })
-          .limit(5)
+          .limit(16),
       ]);
-      
-      setSchedule(Array.isArray(schedRes.data) ? schedRes.data : []);
-      setResources(Array.isArray(resRes.data) ? (resRes.data as any) : []);
-      setMessages(Array.isArray(msgRes.data) ? (msgRes.data as any) : []);
-      setGroups(Array.isArray(groupRes.data) ? groupRes.data : []);
-      
-      if (tasksRes.data && Array.isArray(tasksRes.data)) {
-        setTasks(tasksRes.data.map((row: any) => ({
+
+      setSchedule(Array.isArray(schedRes.data) ? (schedRes.data as ScheduleEntry[]) : []);
+      setResources(Array.isArray(resRes.data) ? (resRes.data as unknown as ResourceRow[]) : []);
+      // Direct messages are private conversations, not circle activity
+      setMessages(
+        (Array.isArray(msgRes.data) ? (msgRes.data as unknown as MessageRow[]) : [])
+          .filter((message) => !message.room?.name?.startsWith("DM_"))
+          .slice(0, 4),
+      );
+      setTasks(
+        (Array.isArray(tasksRes.data) ? tasksRes.data : []).map((row) => ({
           id: row.id,
           title: row.title,
           priority: row.priority,
           status: row.status,
-          dueDate: row.due_date || null
-        })));
-      }
-      
+          dueDate: row.due_date || null,
+        })),
+      );
       setLoading(false);
     };
-    
+
     void loadData();
   }, [profile]);
 
-  const pendingTasks = useMemo(() => tasks.filter(t => t.status !== "Completed"), [tasks]);
-  const currentDayName = useMemo(() => new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(new Date()), []);
-  const todayDateStr = useMemo(() => new Date().toISOString().split("T")[0], []);
-  
-  const todaysClasses = useMemo(() => schedule.filter(s => s.day_of_week === currentDayName), [schedule, currentDayName]);
-  const upcomingClasses = useMemo(() => schedule.filter(s => s.day_of_week !== currentDayName).slice(0, 5), [schedule, currentDayName]);
-  const nextClass = todaysClasses.length > 0 ? todaysClasses[0] : upcomingClasses.length > 0 ? upcomingClasses[0] : null;
-  
-  const tasksToday = useMemo(() => pendingTasks.filter(t => !t.dueDate || t.dueDate <= todayDateStr), [pendingTasks, todayDateStr]);
-  const nextDeadline = pendingTasks.filter(t => t.dueDate).sort((a,b) => a.dueDate!.localeCompare(b.dueDate!))[0] || null;
+  const today = WEEKDAYS[now.getDay()];
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  if (!profile) return <LoadingCard />;
+  const todaysClasses = useMemo(
+    () => schedule.filter((entry) => entry.day_of_week === today).sort((a, b) => minutesOf(a.start_time) - minutesOf(b.start_time)),
+    [schedule, today],
+  );
+
+  /** The class in progress or coming up next; looks ahead through the week if today is done. */
+  const nextClass = (() => {
+    const current = todaysClasses.find((entry) => minutesOf(entry.end_time) > nowMinutes);
+    if (current) return { entry: current, day: "Today" };
+    for (let offset = 1; offset <= 7; offset += 1) {
+      const day = WEEKDAYS[(now.getDay() + offset) % 7];
+      const first = schedule
+        .filter((entry) => entry.day_of_week === day)
+        .sort((a, b) => minutesOf(a.start_time) - minutesOf(b.start_time))[0];
+      if (first) return { entry: first, day: offset === 1 ? "Tomorrow" : day };
+    }
+    return null;
+  })();
+
+  const openTasks = useMemo(() => tasks.filter((task) => task.status !== "Completed"), [tasks]);
+  const deadlines = useMemo(
+    () =>
+      [...openTasks].sort((a, b) => {
+        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+        if (a.dueDate) return -1;
+        if (b.dueDate) return 1;
+        return 0;
+      }),
+    [openTasks],
+  );
+  const nextDeadline = deadlines.find((task) => task.dueDate) ?? null;
+  const completed = tasks.length - openTasks.length;
+  const highPriority = openTasks.filter((task) => task.priority === "High").length;
+  const dueThisWeek = openTasks.filter((task) => {
+    if (!task.dueDate) return false;
+    const days = (new Date(task.dueDate).getTime() - now.getTime()) / 86_400_000;
+    return days <= 7;
+  }).length;
+
+  if (!profile) return <DashboardSkeleton />;
   if (profile.status !== "active") return <LockedScreen title="Dashboard locked" description="Only active users can access the workspace." />;
-  if (loading) return <LoadingCard title="Loading workspace..." />;
+  if (loading) return <DashboardSkeleton />;
 
-  const firstName = profile.name.split(" ")[0] || "Student";
+  const firstName = profile.name.split(" ")[0] || "there";
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const classesLeft = todaysClasses.filter((entry) => minutesOf(entry.end_time) > nowMinutes).length;
 
   return (
-    <div className="flex flex-col gap-6 pb-8">
-      
-      {/* ─── Welcome Header ─────────────────────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--border-default)] pb-5">
-        <div>
-          <h1 className="text-h1 mb-1 font-black tracking-tight text-[var(--fg-default)]">Welcome back, {firstName}</h1>
-          <div className="flex flex-wrap items-center gap-2 text-caption text-[var(--fg-muted)]">
-            <span className="font-mono text-[var(--accent)]">{profile.roll_no}</span>
-            <span>•</span>
-            <span>{profile.programme} Chemistry</span>
-            <span>•</span>
-            <span>Batch of {profile.batch_year}</span>
-            <span>•</span>
-            <span className="inline-flex items-center gap-1 text-[var(--success)] font-semibold bg-[var(--success-muted)] px-1.5 py-0.5 rounded text-[10px] border border-[var(--success-border)]">
-              <BadgeCheck size={11} /> Verified Account
-            </span>
-          </div>
+    <div className="flex flex-col gap-6 pb-4">
+      {/* ─── Greeting ───────────────────────────────────────────────────── */}
+      <header className="flex animate-slide-up flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="min-w-0">
+          <p className="text-overline mb-2 flex items-center gap-2 text-[var(--fg-faint)]">
+            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px] bg-[var(--mod-dashboard)]" />
+            {now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
+          </p>
+          <h1 className="font-display text-[clamp(1.875rem,4vw,2.5rem)] font-bold leading-[1.05] tracking-tight">
+            {greeting}, {firstName}.
+          </h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-[var(--fg-muted)]">
+            <span className="text-mono font-medium text-[var(--fg-default)]">{profile.roll_no}</span>
+            <span aria-hidden="true" className="text-[var(--fg-faint)]">/</span>
+            <span>{formatBadge(profile.programme, profile.batch_year)} Chemistry</span>
+          </p>
         </div>
-
-        {/* Search bar helper */}
-        <div className="relative w-full md:w-64">
-          <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-[var(--fg-faint)]">
-            <Search size={14} />
-          </span>
-          <input 
-            type="text" 
-            placeholder="Search Vault..."
-            onClick={() => window.location.href = "/vault"}
-            className="w-full pl-9 pr-4 py-2 rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--bg-raised)] text-xs text-[var(--fg-default)] placeholder-[var(--fg-faint)] focus:outline-none focus:border-[var(--accent)] transition-colors cursor-pointer"
-            readOnly
-          />
+        <div className="flex shrink-0 gap-2">
+          <ButtonLink href="/tasks" variant="secondary">
+            <Plus size={16} /> Add task
+          </ButtonLink>
+          <ButtonLink href="/vault">
+            <Upload size={16} /> Upload notes
+          </ButtonLink>
         </div>
-      </div>
+      </header>
 
-      {/* ─── Metric Overview Tiles ──────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard 
-          label="Today's Classes" 
-          value={String(todaysClasses.length)}
-          subtext={todaysClasses.length === 1 ? "1 lecture scheduled" : `${todaysClasses.length} lectures scheduled`}
-        />
-        <StatCard 
-          label="Pending Tasks" 
-          value={String(pendingTasks.length)}
-          subtext={pendingTasks.length === 1 ? "1 deadline remaining" : `${pendingTasks.length} deadlines remaining`}
-        />
-        <StatCard 
-          label="Vault Resources" 
-          value={String(resources.length)}
-          subtext="Recently uploaded materials"
-        />
-        <StatCard 
-          label="Joined Circles" 
-          value={String(groups.length)}
-          subtext="Active discussion hubs"
-        />
-      </div>
+      {/* ─── Focus: the two things that matter right now ─────────────────── */}
+      <section aria-label="Up next" className="grid gap-4 md:grid-cols-2">
+        <Card band="var(--mod-schedule)" padding="spacious" className="flex flex-col">
+          <p className="text-overline mb-4 flex items-center gap-2" style={{ color: "var(--mod-schedule)" }}>
+            <CalendarDays size={13} /> Next class
+          </p>
+          {nextClass ? (
+            <>
+              <h2 className="font-display text-[1.625rem] font-semibold leading-tight">{nextClass.entry.subject}</h2>
+              <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[0.8125rem] text-[var(--fg-muted)]">
+                <span className="text-mono flex items-center gap-1.5 text-[0.8125rem] font-medium text-[var(--fg-default)]">
+                  <Clock size={14} className="text-[var(--fg-faint)]" />
+                  {formatTime(nextClass.entry.start_time)} – {formatTime(nextClass.entry.end_time)}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <MapPin size={14} className="text-[var(--fg-faint)]" />
+                  {nextClass.entry.room_no}
+                </span>
+              </p>
+              <div className="mt-auto flex items-center gap-2 pt-5">
+                <ClassStatus entry={nextClass.entry} day={nextClass.day} nowMinutes={nowMinutes} />
+                <Badge variant="neutral">{nextClass.entry.type}</Badge>
+              </div>
+            </>
+          ) : (
+            <FocusEmpty text="Your timetable is empty." href="/schedule" action="Add your classes" />
+          )}
+        </Card>
 
-      {/* ─── Main Content Grid ─────────────────────────────────────────── */}
-      <div className="grid gap-6 xl:grid-cols-[1fr_var(--panel-width)]">
-        
-        {/* Left column: Simulated widgets using live connections */}
-        <div className="grid gap-6 md:grid-cols-2 min-w-0">
-          
-          {/* 1. Today's Lectures */}
-          <div className="border border-[var(--border-default)] bg-[var(--bg-raised)] rounded-[var(--radius-xl)] p-5 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2 mb-4">
-                <span className="font-bold text-[var(--fg-default)] text-xs uppercase tracking-wider text-[var(--info)] flex items-center gap-2">
-                  <CalendarClock size={14} /> Today's Schedule
-                </span>
-                <span className="text-[10px] text-[var(--fg-muted)] font-mono uppercase font-bold">{currentDayName.substring(0, 3)}</span>
+        <Card band="var(--mod-tasks)" padding="spacious" className="flex flex-col">
+          <p className="text-overline mb-4 flex items-center gap-2" style={{ color: "var(--mod-tasks)" }}>
+            <ListChecks size={13} /> Next deadline
+          </p>
+          {nextDeadline ? (
+            <>
+              <h2 className="font-display text-[1.625rem] font-semibold leading-tight">{nextDeadline.title}</h2>
+              <p className={cn("mt-3 text-[0.8125rem] font-semibold", toneClass[describeDue(nextDeadline.dueDate).tone])}>
+                {describeDue(nextDeadline.dueDate).label}
+              </p>
+              <div className="mt-auto flex items-center justify-between gap-2 pt-5">
+                <div className="flex items-center gap-2">
+                  <PriorityBadge priority={nextDeadline.priority} />
+                  <Badge variant="neutral">{nextDeadline.status}</Badge>
+                </div>
+                <PanelLink href="/tasks">Open board</PanelLink>
               </div>
-              
-              {todaysClasses.length === 0 ? (
-                <div className="py-8 text-center text-caption text-[var(--fg-muted)] flex flex-col items-center justify-center gap-2">
-                  <CheckCircle2 size={24} className="text-[var(--success)] opacity-40" />
-                  <p>No classes scheduled for today.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {todaysClasses.map(cls => (
-                    <div key={cls.id} className="bg-[var(--bg-base)] border border-[var(--border-subtle)] p-3 rounded-[var(--radius-md)] flex justify-between items-center transition-colors hover:border-[var(--border-strong)]">
-                      <div>
-                        <span className="font-bold text-[var(--fg-default)] block text-xs leading-tight">{cls.subject}</span>
-                        <p className="text-[10px] text-[var(--fg-muted)] mt-0.5">
-                          {cls.type} • Room {cls.room_no}
-                        </p>
-                      </div>
-                      <span className="text-[10px] font-mono text-[var(--accent)] shrink-0 bg-[var(--accent-muted)] px-2 py-1 rounded border border-[rgba(212,255,0,0.1)]">
-                        {formatTime(cls.start_time)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            
-            <Link href="/schedule" className="text-caption text-[var(--accent)] mt-5 flex items-center gap-1 hover:underline select-none">
-              Open Class Planner <ArrowRight size={12} />
-            </Link>
+            </>
+          ) : (
+            <FocusEmpty
+              text={openTasks.length ? "None of your open tasks has a due date." : "Nothing due. Enjoy it while it lasts."}
+              href="/tasks"
+              action="Add a task"
+            />
+          )}
+        </Card>
+      </section>
+
+      {/* ─── Numbers ────────────────────────────────────────────────────── */}
+      <section aria-label="Summary" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <Stat label="Classes today" value={todaysClasses.length} note={todaysClasses.length ? `${classesLeft} still to go` : "A free day"} />
+        <Stat label="Open tasks" value={openTasks.length} note={highPriority ? `${highPriority} high priority` : "None urgent"} tone={highPriority ? "error" : undefined} />
+        <Stat label="Due within 7 days" value={dueThisWeek} note={dueThisWeek ? "Including overdue" : "Clear week"} />
+        <Card padding="compact">
+          <p className="text-overline mb-2 text-[var(--fg-faint)]">Completed</p>
+          <p className="font-display text-[2rem] font-semibold leading-none tabular">
+            {completed}
+            <span className="text-lg font-medium text-[var(--fg-faint)]"> / {tasks.length}</span>
+          </p>
+          <div
+            role="progressbar"
+            aria-label="Tasks completed"
+            aria-valuemin={0}
+            aria-valuemax={tasks.length}
+            aria-valuenow={completed}
+            className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--tint-3)]"
+          >
+            <div className="h-full rounded-full bg-[var(--success)] transition-[width] duration-500" style={{ width: `${tasks.length ? (completed / tasks.length) * 100 : 0}%` }} />
           </div>
-          
-          {/* 2. Recent Vault Uploads */}
-          <div className="border border-[var(--border-default)] bg-[var(--bg-raised)] rounded-[var(--radius-xl)] p-5 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2 mb-4">
-                <span className="font-bold text-[var(--fg-default)] text-xs uppercase tracking-wider text-[var(--success)] flex items-center gap-2">
-                  <FolderOpen size={14} /> Resource Vault
-                </span>
-                <span className="text-[10px] text-[var(--fg-muted)]">Recent Files</span>
-              </div>
-              
-              {resources.length === 0 ? (
-                <div className="py-8 text-center text-caption text-[var(--fg-muted)] flex flex-col items-center justify-center gap-2">
-                  <FolderOpen size={24} className="text-[var(--fg-faint)]" />
-                  <p>No files uploaded yet.</p>
-                </div>
-              ) : (
-                <div className="space-y-2.5">
-                  {resources.map(res => (
-                    <div key={res.id} className="flex items-center justify-between hover:bg-white/[0.01] p-2 rounded border border-transparent hover:border-[var(--border-subtle)] transition-colors">
-                      <div className="min-w-0 pr-3">
-                        <span className="truncate block text-xs font-semibold text-[var(--fg-default)] leading-tight">📄 {res.title}</span>
-                        <p className="text-[9px] text-[var(--fg-faint)] mt-0.5">
-                          By {res.uploader?.name || "Verified Student"} • {timeAgo(res.created_at)}
-                        </p>
-                      </div>
-                      <span className="text-[9px] rounded bg-[var(--success-muted)] text-[var(--success)] border border-[var(--success-border)] px-1.5 py-0.5 shrink-0 font-semibold font-mono">
-                        {res.category}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            
-            <Link href="/vault" className="text-caption text-[var(--accent)] mt-5 flex items-center gap-1 hover:underline select-none">
-              Browse Vault Repository <ArrowRight size={12} />
-            </Link>
-          </div>
-          
-          {/* 3. Active Tasks / Deadlines */}
-          <div className="border border-[var(--border-default)] bg-[var(--bg-raised)] rounded-[var(--radius-xl)] p-5 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2 mb-4">
-                <span className="font-bold text-[var(--fg-default)] text-xs uppercase tracking-wider text-[var(--warning)] flex items-center gap-2">
-                  <ClipboardList size={14} /> Active Deadlines
-                </span>
-                <span className="text-[10px] text-[var(--fg-muted)] font-mono">{pendingTasks.length} Pending</span>
-              </div>
-              
-              {pendingTasks.length === 0 ? (
-                <div className="py-8 text-center text-caption text-[var(--fg-muted)] flex flex-col items-center justify-center gap-2">
-                  <CheckCircle2 size={24} className="text-[var(--success)] opacity-40" />
-                  <p>All laboratory and assignment tasks completed.</p>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {pendingTasks.slice(0, 3).map(task => (
-                    <div 
-                      key={task.id} 
-                      className={cn(
-                        "bg-[var(--bg-base)] border-l-2 p-3 rounded-[var(--radius-sm)] flex justify-between items-center transition-colors hover:bg-white/[0.01]",
-                        task.priority === "High" ? "border-red-500" : task.priority === "Medium" ? "border-amber-500" : "border-blue-500"
-                      )}
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="font-bold text-[var(--fg-default)] text-xs leading-tight truncate">{task.title}</p>
-                        <p className="text-[9px] text-[var(--fg-muted)] mt-0.5 font-mono">Status: {task.status}</p>
-                      </div>
-                      <span className={cn(
-                        "text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 border",
-                        task.priority === "High" ? "bg-[var(--error-muted)] text-red-400 border-[var(--error-border)]" :
-                        task.priority === "Medium" ? "bg-[var(--warning-muted)] text-amber-400 border-[var(--warning-border)]" :
-                        "bg-[var(--info-muted)] text-blue-400 border-[var(--info-border)]"
-                      )}>
-                        {task.dueDate ? `Due ${task.dueDate}` : "No Date"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            
-            <Link href="/tasks" className="text-caption text-[var(--accent)] mt-5 flex items-center gap-1 hover:underline select-none">
-              Manage Kanban Board <ArrowRight size={12} />
-            </Link>
-          </div>
-          
-          {/* 4. Study Circle Chats */}
-          <div className="border border-[var(--border-default)] bg-[var(--bg-raised)] rounded-[var(--radius-xl)] p-5 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2 mb-4">
-                <span className="font-bold text-[var(--fg-default)] text-xs uppercase tracking-wider text-purple-400 flex items-center gap-2">
-                  <MessageSquare size={14} /> Study Circle Chats
-                </span>
-                <span className="text-[10px] text-[var(--fg-muted)]">Live Activity</span>
-              </div>
-              
-              {messages.length === 0 ? (
-                <div className="py-8 text-center text-caption text-[var(--fg-muted)] flex flex-col items-center justify-center gap-2">
-                  <MessageSquare size={24} className="text-[var(--fg-faint)]" />
-                  <p>No chat messages yet.</p>
-                </div>
-              ) : (
-                <div className="space-y-3 max-h-[190px] overflow-y-auto pr-1">
-                  {messages.map(msg => (
-                    <div key={msg.id} className="space-y-1">
-                      <div className="flex items-center justify-between select-none">
-                        <span className="text-[10px] font-bold text-purple-300">
-                          {msg.is_anon ? "Anonymous Student" : (msg.sender?.name || "Classmate")}
-                        </span>
-                        <div className="flex items-center gap-1.5 text-[8px] font-mono text-[var(--fg-faint)]">
-                          <span className="bg-purple-500/10 text-purple-300 border border-purple-500/20 px-1 rounded">
-                            {msg.room?.name || "Global"}
-                          </span>
-                          <span>{timeAgo(msg.created_at)}</span>
-                        </div>
-                      </div>
-                      <p className="bg-[var(--bg-base)] border border-[var(--border-subtle)] p-2 rounded-[var(--radius-sm)] text-caption text-[var(--fg-default)] leading-snug">
-                        {msg.content}
+        </Card>
+      </section>
+
+      {/* ─── Panels ─────────────────────────────────────────────────────── */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel icon={CalendarDays} color="var(--mod-schedule)" title={`Today · ${today}`} href="/schedule" linkLabel="Planner">
+          {todaysClasses.length === 0 ? (
+            <PanelEmpty icon={CheckCircle2} text="No classes today." />
+          ) : (
+            <ol>
+              {todaysClasses.map((entry, index) => {
+                const start = minutesOf(entry.start_time);
+                const end = minutesOf(entry.end_time);
+                const state = nowMinutes >= end ? "done" : nowMinutes >= start ? "now" : "upcoming";
+                return (
+                  <li key={entry.id} className="flex gap-3">
+                    <span className={cn("text-mono w-[4.25rem] shrink-0 pt-2.5 text-right text-[0.6875rem]", state === "done" ? "text-[var(--fg-faint)]" : "font-medium text-[var(--fg-default)]")}>
+                      {formatTime(entry.start_time)}
+                    </span>
+                    <span className="relative flex w-3 shrink-0 justify-center">
+                      <span aria-hidden="true" className={cn("absolute w-px bg-[var(--border-default)]", index === 0 ? "top-3.5" : "top-0", index === todaysClasses.length - 1 ? "h-3.5" : "bottom-0")} />
+                      <span
+                        aria-hidden="true"
+                        className={cn("relative mt-3 h-2.5 w-2.5 rounded-full ring-[3px] ring-[var(--bg-raised)]", state === "done" && "opacity-40")}
+                        style={{ background: state === "now" ? "var(--highlight)" : "var(--mod-schedule)" }}
+                      />
+                    </span>
+                    <div className={cn("min-w-0 flex-1 border-b border-[var(--border-subtle)] py-2", index === todaysClasses.length - 1 && "border-b-0", state === "done" && "opacity-55")}>
+                      <p className="flex items-center gap-2 text-[0.8125rem] font-semibold leading-snug">
+                        <span className="truncate">{entry.subject}</span>
+                        {state === "now" ? <Badge variant="warning">Now</Badge> : null}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+                        {entry.type} · {entry.room_no}
                       </p>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            
-            <Link href="/groups" className="text-caption text-[var(--accent)] mt-5 flex items-center gap-1 hover:underline select-none">
-              Open Discussion Hub <ArrowRight size={12} />
-            </Link>
-          </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </Panel>
 
-        </div>
+        <Panel icon={ListChecks} color="var(--mod-tasks)" title="Deadlines" href="/tasks" linkLabel="Task board" count={openTasks.length}>
+          {deadlines.length === 0 ? (
+            <PanelEmpty icon={CheckCircle2} text="Every task is done." />
+          ) : (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {deadlines.slice(0, 5).map((task) => {
+                const due = describeDue(task.dueDate);
+                return (
+                  <li key={task.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                    <span
+                      aria-hidden="true"
+                      className="h-8 w-1 shrink-0 rounded-full"
+                      style={{ background: task.priority === "High" ? "var(--error)" : task.priority === "Medium" ? "var(--warning)" : "var(--border-strong)" }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[0.8125rem] font-semibold">{task.title}</p>
+                      <p className={cn("mt-0.5 text-xs font-medium", toneClass[due.tone])}>{due.label}</p>
+                    </div>
+                    <PriorityBadge priority={task.priority} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
 
-        {/* Right column: Sidebar panel (Quick Actions & Focus Widgets) */}
-        <aside className="flex flex-col gap-4">
-          
-          {/* Quick Actions Card */}
-          <Card>
-            <p className="text-overline text-[var(--fg-faint)] mb-4 select-none">Quick Actions</p>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                { href: "/tasks", icon: Plus, label: "Add Task", hoverColor: "hover:border-[var(--accent)] hover:text-[var(--accent)]" },
-                { href: "/vault", icon: Upload, label: "Upload Resource", hoverColor: "hover:border-[var(--success)] hover:text-[var(--success)]" },
-                { href: "/groups", icon: UserPlus, label: "Join Circles", hoverColor: "hover:border-purple-500 hover:text-purple-300" },
-                { href: "/schedule", icon: Calendar, label: "View Planner", hoverColor: "hover:border-[var(--info)] hover:text-[var(--info)]" },
-              ].map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  className={cn(
-                    "flex flex-col items-center justify-center p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--border-default)] transition-colors text-[var(--fg-default)] group select-none text-center",
-                    item.hoverColor,
-                  )}
-                >
-                  <item.icon size={18} className="mb-1.5 text-[var(--fg-faint)] group-hover:text-inherit transition-colors" />
-                  <span className="text-[10px] font-bold tracking-tight">{item.label}</span>
-                </Link>
+        <Panel icon={FolderOpen} color="var(--mod-vault)" title="New in the Vault" href="/vault" linkLabel="Browse">
+          {resources.length === 0 ? (
+            <PanelEmpty icon={FolderOpen} text="Nothing uploaded yet. Be the first." />
+          ) : (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {resources.map((resource) => (
+                <li key={resource.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--mod-vault)]/10 text-[var(--mod-vault)]">
+                    <FileText size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[0.8125rem] font-semibold">{resource.title}</p>
+                    <p className="mt-0.5 truncate text-xs text-[var(--fg-muted)]">
+                      {resource.uploader?.name || "A classmate"} · {timeAgo(resource.created_at)}
+                    </p>
+                  </div>
+                  <Badge variant="neutral">{resource.category}</Badge>
+                </li>
               ))}
-            </div>
-          </Card>
-          
-          {/* Next Deadline focus widget */}
-          <Card>
-            <p className="text-overline text-[var(--fg-faint)] mb-3 flex items-center gap-1.5 select-none">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]" /> Focus: Next Deadline
-            </p>
-            {nextDeadline ? (
-              <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--warning-border)] flex flex-col gap-2">
-                <Badge variant="warning">
-                  Due {new Date(nextDeadline.dueDate!).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                </Badge>
-                <p className="text-h3 font-bold text-[var(--fg-default)] leading-tight">{nextDeadline.title}</p>
-                <Link href="/tasks" className="text-overline text-[var(--fg-faint)] hover:text-[var(--fg-default)] mt-1 flex items-center gap-1 hover:underline select-none">
-                  View Task Board <ArrowRight size={10} />
-                </Link>
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--border-default)] text-center select-none">
-                <CheckCircle2 size={18} className="mx-auto mb-1.5 text-[var(--success)] opacity-50" />
-                <p className="text-caption text-[var(--fg-muted)]">No deadlines remaining</p>
-              </div>
-            )}
-          </Card>
+            </ul>
+          )}
+        </Panel>
 
-          {/* Next Class focus widget */}
-          <Card>
-            <p className="text-overline text-[var(--fg-faint)] mb-3 flex items-center gap-1.5 select-none">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--info)]" /> Focus: Next Class
-            </p>
-            {nextClass ? (
-              <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--info-border)] flex flex-col gap-2">
-                <Badge variant="info">
-                  {nextClass.day_of_week === currentDayName ? "Today" : nextClass.day_of_week} • {formatTime(nextClass.start_time)}
-                </Badge>
-                <p className="text-h3 font-bold text-[var(--fg-default)] leading-tight">{nextClass.subject}</p>
-                <p className="text-caption text-[var(--fg-muted)]">{nextClass.type} in Room {nextClass.room_no}</p>
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--border-default)] text-center select-none">
-                <CheckCircle2 size={18} className="mx-auto mb-1.5 text-[var(--success)] opacity-50" />
-                <p className="text-caption text-[var(--fg-muted)]">No lectures remaining</p>
-              </div>
-            )}
-          </Card>
+        <Panel icon={MessageSquare} color="var(--mod-groups)" title="In your circles" href="/groups" linkLabel="Circles">
+          {messages.length === 0 ? (
+            <PanelEmpty icon={MessageSquare} text="No conversations yet." />
+          ) : (
+            <ul className="space-y-3.5">
+              {messages.map((message) => {
+                const author = message.is_anon ? "Anonymous" : message.sender?.name || "A classmate";
+                return (
+                  <li key={message.id} className="flex gap-3">
+                    <Avatar name={author} size={30} />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-baseline gap-2 text-xs">
+                        <span className="truncate font-semibold text-[var(--fg-default)]">{author}</span>
+                        <span className="shrink-0 text-[var(--fg-faint)]">in {message.room?.name || "Global Hub"}</span>
+                        <span className="ml-auto shrink-0 text-[var(--fg-faint)]">{timeAgo(message.created_at)}</span>
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-[var(--fg-muted)]">{message.content}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      </div>
 
-        </aside>
-        
+      {/* ─── Shelf: every module, one tap away ──────────────────────────── */}
+      <nav aria-label="Modules" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {navItems.filter((item) => item.key !== "dashboard").map((item) => (
+          <Link
+            key={item.key}
+            href={item.href}
+            className="group relative overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] p-4 pt-5 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-[var(--border-strong)] hover:shadow-[var(--elev-md)]"
+          >
+            <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.color }} />
+            <item.icon size={18} style={{ color: item.color }} />
+            <p className="mt-3 text-[0.8125rem] font-semibold leading-tight">{item.name}</p>
+            <ArrowRight size={14} className="absolute right-3 top-4 text-[var(--fg-faint)] opacity-0 transition-opacity group-hover:opacity-100" />
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/* ─── Pieces ─────────────────────────────────────────────────────────────── */
+
+function ClassStatus({ entry, day, nowMinutes }: { entry: ScheduleEntry; day: string; nowMinutes: number }) {
+  if (day !== "Today") return <Badge variant="info">{day}</Badge>;
+  const start = minutesOf(entry.start_time);
+  if (nowMinutes >= start) return <Badge variant="warning">Happening now</Badge>;
+  const wait = start - nowMinutes;
+  const text = wait < 60 ? `In ${wait} min` : `In ${Math.floor(wait / 60)} h${wait % 60 ? ` ${wait % 60} min` : ""}`;
+  return <Badge variant="info">{text}</Badge>;
+}
+
+function Stat({ label, value, note, tone }: { label: string; value: number; note: string; tone?: "error" }) {
+  return (
+    <Card padding="compact">
+      <p className="text-overline mb-2 text-[var(--fg-faint)]">{label}</p>
+      <p className="font-display text-[2rem] font-semibold leading-none tabular">{value}</p>
+      <p className={cn("mt-2 text-xs font-medium", tone === "error" ? "text-[var(--error)]" : "text-[var(--fg-muted)]")}>{note}</p>
+    </Card>
+  );
+}
+
+function PanelLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="group inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]">
+      {children}
+      <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+    </Link>
+  );
+}
+
+function Panel({
+  icon: Icon, color, title, href, linkLabel, count, children,
+}: {
+  icon: LucideIcon; color: string; title: string; href: string; linkLabel: string; count?: number; children: React.ReactNode;
+}) {
+  return (
+    <Card padding="none" className="flex flex-col">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-3.5">
+        <h2 className="flex min-w-0 items-center gap-2.5 text-[0.8125rem] font-semibold">
+          <Icon size={16} className="shrink-0" style={{ color }} />
+          <span className="truncate">{title}</span>
+          {count ? <span className="tabular rounded-full bg-[var(--bg-subtle)] px-1.5 text-[0.6875rem] font-semibold text-[var(--fg-muted)]">{count}</span> : null}
+        </h2>
+        <PanelLink href={href}>{linkLabel}</PanelLink>
+      </div>
+      <div className="flex-1 p-5">{children}</div>
+    </Card>
+  );
+}
+
+function PanelEmpty({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
+  return (
+    <div className="flex h-full min-h-[7rem] flex-col items-center justify-center gap-2 text-center text-[0.8125rem] text-[var(--fg-muted)]">
+      <Icon size={20} className="text-[var(--fg-faint)]" />
+      {text}
+    </div>
+  );
+}
+
+function FocusEmpty({ text, href, action }: { text: string; href: string; action: string }) {
+  return (
+    <div className="flex flex-1 flex-col justify-between gap-5">
+      <p className="text-[0.9375rem] text-[var(--fg-muted)]">{text}</p>
+      <PanelLink href={href}>{action}</PanelLink>
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" role="status" aria-label="Loading dashboard">
+      <div>
+        <Skeleton className="mb-3 h-3 w-40" />
+        <Skeleton className="h-9 w-72 max-w-full" />
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Skeleton className="h-44" />
+        <Skeleton className="h-44" />
+      </div>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-24" />)}
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-56" />
+        <Skeleton className="h-56" />
       </div>
     </div>
   );

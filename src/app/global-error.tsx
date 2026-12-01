@@ -1,7 +1,9 @@
 "use client";
 
-import { AlertTriangle, RefreshCcw } from "lucide-react";
-
+/**
+ * Last-resort error screen. It replaces the root layout, so the stylesheet and
+ * fonts may not be loaded: everything here is styled inline.
+ */
 export default function GlobalError({
   reset,
 }: {
@@ -10,27 +12,22 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en">
-      <body>
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#050505] p-6">
-          <div className="w-full max-w-md border border-red-900 bg-[#0a0a0a] p-8 text-center">
-            <div className="mb-6 flex justify-center">
-              <div className="border border-red-800 bg-red-950/30 p-4 text-red-500">
-                <AlertTriangle size={48} strokeWidth={2.5} />
-              </div>
-            </div>
-            <h2 className="mb-3 text-2xl font-bold tracking-tight text-white" style={{ fontFamily: "'Space Mono', monospace" }}>
-              {"> fatal_error"}
-            </h2>
-            <p className="mb-8 text-sm leading-relaxed text-[#666]">
-              We encountered a critical error. Please refresh the page or try again.
+      <body style={{ margin: 0, background: "#f5f4f0", color: "#0d1b2e", fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif" }}>
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <div style={{ maxWidth: 420, textAlign: "center" }}>
+            <p style={{ margin: "0 0 8px", fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "#c4321f" }}>
+              Something went wrong
+            </p>
+            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.15 }}>ChemSAGE couldn&apos;t start</h1>
+            <p style={{ margin: "12px 0 28px", fontSize: 14, lineHeight: 1.6, color: "#46546a" }}>
+              A critical error stopped the page from loading. Try again, or refresh in a moment.
             </p>
             <button
+              type="button"
               onClick={() => reset()}
-              className="group flex w-full items-center justify-center gap-2 border border-[#D4FF00] bg-[#D4FF00] px-4 py-3.5 font-bold text-black transition-all active:scale-95"
-              style={{ fontFamily: "'Space Mono', monospace" }}
+              style={{ height: 48, padding: "0 24px", border: 0, borderRadius: 6, background: "#0f4c81", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
             >
-              <RefreshCcw size={18} className="transition-transform group-hover:-rotate-90" />
-              retry()
+              Try again
             </button>
           </div>
         </div>

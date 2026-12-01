@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Sample file · ChemSAGE demo</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { margin: 0; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f4f0; color: #0d1b2e; }
+      @media (prefers-color-scheme: dark) { body { background: #0a111c; color: #e8eef6; } p { color: #9baabf; } }
+      main { max-width: 40rem; margin: 0 auto; padding: 4rem 1.5rem; }
+      .band { height: 6px; width: 64px; background: #0f4c81; border-radius: 3px; margin-bottom: 1.5rem; }
+      h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 0.75rem; }
+      p { color: #46546a; margin: 0 0 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="band"></div>
+      <h1 id="title">Sample file</h1>
+      <p>This is a placeholder for a file in the ChemSAGE demo workspace. Nothing is stored while the app runs without a backend.</p>
+      <p>Connect a Supabase project to upload and download real notes and past papers.</p>
+    </main>
+    <script>
+      try {
+        var t = decodeURIComponent(location.hash.slice(1));
+        if (t) { document.getElementById("title").textContent = t; document.title = t + " · ChemSAGE demo"; }
+      } catch (e) {}
+    </script>
+  </body>
+</html>

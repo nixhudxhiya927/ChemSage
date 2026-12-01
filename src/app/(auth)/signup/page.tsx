@@ -1,38 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowLeft, Clock, Eye, EyeOff, Shield, FlaskConical } from "lucide-react";
-import { createClientComponentClient } from "@/lib/supabase";
+import { useMemo, useState } from "react";
+import { ArrowLeft, BadgeCheck, Clock } from "lucide-react";
+import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/Feedback";
+import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
 import { extractRollNo, parseRollNo, normalizeEmail } from "@/lib/rollno";
-import type { RegisteredRollNo } from "@/lib/types";
 
 const supabase = createClientComponentClient();
-const inputClasses = "w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--muted)] focus:border-[var(--accent)] focus:outline-none transition-colors";
 
 export default function SignupPage() {
   const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<React.ReactNode | null>(null);
 
+  // Read the roll number as it is typed, so the student sees what we understood
+  const parsedRoll = useMemo(() => {
+    if (!form.email.trim()) return null;
+    try {
+      return parseRollNo(extractRollNo(normalizeEmail(form.email)));
+    } catch {
+      return null;
+    }
+  }, [form.email]);
+
   if (success) {
     return (
-      <div className="animate-scale-in w-full max-w-sm mx-auto">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-8 text-center shadow-2xl">
-          <div className="mx-auto mb-4 w-fit rounded-full border border-emerald-800 bg-emerald-950/30 p-4 text-emerald-400">
-            <Clock size={28} />
-          </div>
-          <h2 className="text-xl font-bold text-white">Access Requested</h2>
-          <p className="mt-2 text-sm text-[var(--muted)]">
-            Your account has been created and is pending admin verification. You&apos;ll be able to sign in once approved.
-          </p>
-          <Link href="/login" className="mt-6 block rounded-lg bg-[var(--accent)] py-2.5 text-sm font-bold text-black hover:bg-[#bce600] transition-colors">
-            Back to Login
-          </Link>
+      <div className="animate-scale-in text-center">
+        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--success-border)] bg-[var(--success-muted)] text-[var(--success)]">
+          <Clock size={22} />
         </div>
+        <h1 className="font-display text-[1.75rem] font-bold leading-tight">Request received</h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">
+          Your account is created and waiting for a student admin to approve it. You can sign in as soon as that&apos;s done.
+        </p>
+        <ButtonLink href="/login" size="lg" block className="mt-7">
+          Back to sign in
+        </ButtonLink>
       </div>
     );
   }
@@ -43,8 +50,8 @@ export default function SignupPage() {
     setError(null);
 
     try {
-      if (form.password.length < 6) throw new Error("Password must be at least 6 characters.");
-      if (form.password !== form.confirmPassword) throw new Error("Passwords do not match.");
+      if (form.password.length < 8) throw new Error("Password must be at least 8 characters.");
+      if (form.password !== form.confirmPassword) throw new Error("The two passwords don't match.");
 
       const normalizedEmail = normalizeEmail(form.email);
       const rollNo = extractRollNo(normalizedEmail);
@@ -66,14 +73,17 @@ export default function SignupPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        const signInLink = (
+          <Link href="/login" className="font-semibold underline underline-offset-2">
+            Sign in instead
+          </Link>
+        );
         if (res.status === 409) {
-          setError(<span>{data.error} <Link href="/login" className="text-[var(--accent)] underline">Sign in instead</Link></span>);
-          setLoading(false);
+          setError(<span>{data.error} {signInLink}</span>);
           return;
         }
         if (data.error?.toLowerCase().includes("already registered") || data.error?.toLowerCase().includes("already exists")) {
-          setError(<span>This roll number is already registered. <Link href="/login" className="text-[var(--accent)] underline">Sign in instead</Link></span>);
-          setLoading(false);
+          setError(<span>This roll number is already registered. {signInLink}</span>);
           return;
         }
         throw new Error(data.error || "Failed to request access.");
@@ -88,76 +98,75 @@ export default function SignupPage() {
     }
   };
 
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((current) => ({ ...current, [key]: e.target.value }));
+
   return (
-    <div className="animate-fade-in w-full max-w-sm mx-auto">
-      {/* Brand */}
-      <div className="mb-4 flex flex-col items-center text-center">
-        <div className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--accent)]">
-          <FlaskConical size={20} strokeWidth={2.5} />
-        </div>
-        <h1 className="text-xl font-bold tracking-tight text-white">ChemSAGE</h1>
-        <p className="mt-0.5 text-xs text-[var(--muted)]">IITM BS Chemistry Workspace</p>
-      </div>
+    <div className="animate-fade-in">
+      <Link
+        href="/login"
+        className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]"
+      >
+        <ArrowLeft size={14} /> Back to sign in
+      </Link>
 
-      <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--background)] shadow-2xl shadow-black/40">
-        <div className="px-6 pt-4 pb-1">
-          <Link href="/login" className="mb-3 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted)] hover:text-white transition-colors">
-            <ArrowLeft size={12} /> Back to login
-          </Link>
-          <h2 className="text-base font-bold text-white">Request Access</h2>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">
-            Verify your IITM identity to join ChemSAGE.
-          </p>
-        </div>
+      <AuthHeading
+        eyebrow="New account"
+        title="Request access"
+        description="Tell us who you are. A student admin approves every new account before it can sign in."
+      />
 
-        <div className="px-6 pt-3 pb-5">
-          <form className="space-y-2.5" onSubmit={handleSubmit}>
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Full Name</label>
-              <input type="text" value={form.name} onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))} placeholder="Your full name" required className={inputClasses} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">IITM Email or Roll Number</label>
-              <input type="text" value={form.email} onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))} placeholder="CY25B013 or rollno@smail.iitm.ac.in" required className={inputClasses} />
-            </div>
+      {isDemoMode ? (
+        <DemoNotice>
+          Sign-up is switched off in demo mode.{" "}
+          <Link href="/login" className="underline underline-offset-2">
+            Sign in
+          </Link>{" "}
+          with any details to explore.
+        </DemoNotice>
+      ) : null}
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Password</label>
-              <div className="relative">
-                <input type={showPassword ? "text" : "password"} value={form.password} onChange={(e) => setForm((c) => ({ ...c, password: e.target.value }))} placeholder="Min 6 characters" required minLength={6} className={`${inputClasses} pr-11`} />
-                <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-white">{showPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-              </div>
-            </div>
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <Field label="Full name" type="text" name="name" autoComplete="name" value={form.name} onChange={set("name")} placeholder="As on your ID card" required />
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Confirm Password</label>
-              <div className="relative">
-                <input type={showConfirmPassword ? "text" : "password"} value={form.confirmPassword} onChange={(e) => setForm((c) => ({ ...c, confirmPassword: e.target.value }))} placeholder="Confirm password" required minLength={6} className={`${inputClasses} pr-11`} />
-                <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-white">{showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-              </div>
-            </div>
+        <Field
+          label="IITM email or roll number"
+          type="text"
+          name="username"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={form.email}
+          onChange={set("email")}
+          placeholder="CY25B013"
+          required
+          hint={
+            parsedRoll ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--success)]">
+                <BadgeCheck size={13} />
+                <span className="text-mono">{parsedRoll.roll_no}</span> · {parsedRoll.programme} · batch of {parsedRoll.batch_year}
+              </span>
+            ) : (
+              "Format: CY + year + B, S or D + three digits."
+            )
+          }
+        />
 
-            <div className="rounded-lg border border-amber-800/50 bg-amber-950/30 px-3 py-2 text-[11px] font-medium text-amber-300/90">
-              Admin verification required before workspace access.
-            </div>
+        <PasswordField label="Password" name="new-password" autoComplete="new-password" value={form.password} onChange={set("password")} required minLength={8} hint="At least 8 characters." />
+        <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={form.confirmPassword} onChange={set("confirmPassword")} required minLength={8} />
 
-            {error ? <div className="rounded-lg border border-red-800 bg-red-950/50 px-3 py-2 text-xs font-medium text-red-300">{error}</div> : null}
+        <InlineAlert message={error} />
 
-            <button type="submit" disabled={loading} className="w-full rounded-lg bg-[var(--accent)] py-2.5 text-sm font-bold text-black transition-all hover:bg-[#bce600] disabled:opacity-60 active:scale-[0.98]">
-              {loading ? "Submitting..." : "Request Access"}
-            </button>
-          </form>
-        </div>
-      </div>
+        <Button type="submit" size="lg" block loading={loading} disabled={isDemoMode}>
+          {loading ? "Submitting…" : "Request access"}
+        </Button>
+      </form>
 
-      {/* Trust Footer */}
-      <div className="mt-3 flex items-center justify-center gap-2 text-[11px] font-medium text-[var(--muted)]">
-        <Shield size={12} className="text-[var(--accent)]" />
-        <span>Only verified IITM Chemistry students can access ChemSAGE.</span>
-      </div>
-      <p className="mt-2 text-center text-[11px] text-[var(--muted)]">
+      <p className="mt-6 text-center text-[0.8125rem] text-[var(--fg-muted)]">
         Already have an account?{" "}
-        <Link href="/login" className="text-[var(--accent)] hover:underline">Sign in</Link>
+        <Link href="/login" className="font-semibold text-[var(--accent)] hover:underline">
+          Sign in
+        </Link>
       </p>
     </div>
   );

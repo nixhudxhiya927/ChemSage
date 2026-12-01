@@ -163,27 +163,27 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h2 className="text-xl font-bold tracking-tight text-white mb-1">Media Assets</h2>
-        <p className="text-sm text-[var(--muted)]">Manage your visual identity. Images are automatically optimized and compressed.</p>
+        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Media Assets</h2>
+        <p className="text-sm text-[var(--fg-muted)]">Manage your visual identity. Images are automatically optimized and compressed.</p>
       </div>
 
       {error && (
-        <div className="rounded-lg bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400 font-medium">
+        <div className="rounded-lg bg-[var(--error-muted)] border border-[var(--error-border)] p-4 text-sm text-[var(--error)] font-medium">
           {error}
         </div>
       )}
       {success && (
-        <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-4 text-sm text-emerald-400 font-medium flex items-center gap-2">
+        <div className="rounded-lg bg-[var(--success-muted)] border border-[var(--success-border)] p-4 text-sm text-[var(--success)] font-medium flex items-center gap-2">
           <CheckCircle2 size={16} /> {success}
         </div>
       )}
 
       {/* Avatar Section */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-        <h3 className="text-sm font-bold text-white mb-4">Profile Avatar</h3>
+      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
+        <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Profile Avatar</h3>
         
         <div className="flex flex-col sm:flex-row items-center gap-6">
-          <div className="relative h-28 w-28 rounded-2xl overflow-hidden border-4 border-[var(--surface-soft)] bg-[var(--background)] flex items-center justify-center shrink-0">
+          <div className="relative h-28 w-28 rounded-2xl overflow-hidden border-4 border-[var(--bg-subtle)] bg-[var(--bg-base)] flex items-center justify-center shrink-0">
             {avatarPreview ? (
               <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
             ) : (
@@ -192,7 +192,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
           </div>
           
           <div className="flex-1 space-y-4">
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-[var(--fg-muted)]">
               Recommended: Minimum 512x512px. Images will be automatically cropped to a square and converted to WebP.
             </p>
             <div className="flex items-center gap-3">
@@ -203,7 +203,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
               <button 
                 onClick={() => avatarInputRef.current?.click()}
                 disabled={savingAvatar}
-                className="flex items-center gap-2 text-xs font-bold text-black bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                className="flex items-center gap-2 text-xs font-bold text-[var(--accent-fg)] bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
               >
                 {savingAvatar ? "Processing..." : <><UploadCloud size={14} /> Replace Image</>}
               </button>
@@ -212,7 +212,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
                 <button 
                   onClick={() => handleDelete('avatar')}
                   disabled={savingAvatar}
-                  className="flex items-center gap-2 text-xs font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 rounded-lg transition-colors border border-red-500/20 disabled:opacity-50"
+                  className="flex items-center gap-2 text-xs font-bold text-[var(--error)] bg-[var(--error-muted)] hover:bg-[var(--error-muted)] px-4 py-2 rounded-lg transition-colors border border-[var(--error-border)] disabled:opacity-50"
                 >
                   <Trash2 size={14} /> Remove
                 </button>
@@ -223,20 +223,20 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
       </div>
 
       {/* Banner Section */}
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-        <h3 className="text-sm font-bold text-white mb-4">Profile Banner</h3>
+      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
+        <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Profile Banner</h3>
         
         <div className="flex flex-col gap-6">
-          <div className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-[var(--surface-soft)] bg-[var(--background)] flex items-center justify-center">
+          <div className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-[var(--bg-subtle)] bg-[var(--bg-base)] flex items-center justify-center">
             {bannerPreview ? (
               <img src={bannerPreview} alt="Banner" className="h-full w-full object-cover" />
             ) : (
-              <ImageIcon size={32} className="text-[var(--muted)]" />
+              <ImageIcon size={32} className="text-[var(--fg-muted)]" />
             )}
           </div>
           
           <div className="flex-1 space-y-4">
-            <p className="text-xs text-[var(--muted)]">
+            <p className="text-xs text-[var(--fg-muted)]">
               Recommended: 1920x600px. Images will be automatically cropped and converted to WebP.
             </p>
             <div className="flex items-center gap-3">
@@ -247,7 +247,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
               <button 
                 onClick={() => bannerInputRef.current?.click()}
                 disabled={savingBanner}
-                className="flex items-center gap-2 text-xs font-bold text-black bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+                className="flex items-center gap-2 text-xs font-bold text-[var(--accent-fg)] bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
               >
                 {savingBanner ? "Processing..." : <><UploadCloud size={14} /> Replace Banner</>}
               </button>
@@ -256,7 +256,7 @@ export default function MediaTab({ profile, setProfile }: { profile: Profile; se
                 <button 
                   onClick={() => handleDelete('banner')}
                   disabled={savingBanner}
-                  className="flex items-center gap-2 text-xs font-bold text-red-400 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 rounded-lg transition-colors border border-red-500/20 disabled:opacity-50"
+                  className="flex items-center gap-2 text-xs font-bold text-[var(--error)] bg-[var(--error-muted)] hover:bg-[var(--error-muted)] px-4 py-2 rounded-lg transition-colors border border-[var(--error-border)] disabled:opacity-50"
                 >
                   <Trash2 size={14} /> Remove
                 </button>

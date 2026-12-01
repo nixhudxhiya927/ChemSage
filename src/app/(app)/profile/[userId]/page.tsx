@@ -70,7 +70,7 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-[1400px] pb-12">
-      <Link href="/hub/global" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[var(--muted)] hover:text-white transition-colors">
+      <Link href="/hub/global" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-[var(--fg-muted)] hover:text-[var(--fg-default)] transition-colors">
         <ChevronLeft size={16} />
         Back to Community
       </Link>
@@ -95,11 +95,11 @@ export default function ProfilePage() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`group relative flex w-full min-w-max items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold transition-all ${
                     isActive 
-                      ? "bg-[var(--accent)] text-black shadow-sm" 
-                      : "text-[var(--muted)] hover:bg-[var(--surface-soft)] hover:text-white"
+                      ? "bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm" 
+                      : "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]"
                   }`}
                 >
-                  <Icon size={18} className={isActive ? "text-black" : "text-[var(--muted)] group-hover:text-white"} />
+                  <Icon size={18} className={isActive ? "text-[var(--accent-fg)]" : "text-[var(--fg-muted)] group-hover:text-[var(--fg-default)]"} />
                   {tab.label}
                   {isActive && (
                     <span className="absolute -left-2 top-1/2 hidden h-4 w-1 -translate-y-1/2 rounded-full bg-[var(--accent)] lg:block" />

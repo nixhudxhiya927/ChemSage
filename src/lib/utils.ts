@@ -12,7 +12,7 @@ export function formatTime(value?: string) {
   const [hour, minute] = value.split(":");
   const date = new Date();
   date.setHours(Number(hour), Number(minute));
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 export function formatDateTime(value?: string) {
@@ -56,4 +56,31 @@ export function timeAgo(dateStr?: string) {
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
   if (seconds < 604800) return `${Math.floor(seconds / 86400)}d ago`;
   return shortDate(dateStr);
+}
+
+/** Minutes since midnight for "HH:MM" or "HH:MM:SS". */
+export function minutesOf(time?: string) {
+  if (!time) return 0;
+  const [hour, minute] = time.split(":");
+  return Number(hour) * 60 + Number(minute);
+}
+
+/**
+ * Human wording for a task's due date ("YYYY-MM-DD"), with a tone the UI can
+ * colour: overdue and today are urgent, the next two days are a warning.
+ */
+export function describeDue(dueDate?: string | null): { label: string; tone: "error" | "warning" | "neutral" } {
+  if (!dueDate) return { label: "No due date", tone: "neutral" };
+  const [year, month, day] = dueDate.split("T")[0].split("-").map(Number);
+  const due = new Date(year, month - 1, day);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000);
+
+  if (days < -1) return { label: `Overdue by ${-days} days`, tone: "error" };
+  if (days === -1) return { label: "Overdue since yesterday", tone: "error" };
+  if (days === 0) return { label: "Due today", tone: "error" };
+  if (days === 1) return { label: "Due tomorrow", tone: "warning" };
+  if (days <= 6) return { label: `Due ${due.toLocaleDateString(undefined, { weekday: "long" })}`, tone: days <= 2 ? "warning" : "neutral" };
+  return { label: `Due ${due.toLocaleDateString(undefined, { day: "numeric", month: "short" })}`, tone: "neutral" };
 }

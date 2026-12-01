@@ -81,41 +81,41 @@ export default function ContentTab({ profile, type, isOwner, isAdmin }: ContentT
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between mb-2">
-        <h2 className="text-lg font-bold text-white">
+        <h2 className="text-lg font-bold text-[var(--fg-default)]">
           {isResource ? "Uploaded Resources" : "Contributed Past Papers"}
         </h2>
       </div>
 
-      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-visible">
+      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-visible">
         {items.length === 0 ? (
           <div className="p-8">
             <EmptyState 
               title={`No ${isResource ? "resources" : "papers"} found`} 
               description="This user hasn't uploaded any content here yet."
-              action={isOwner ? <a href={isResource ? "/vault" : "/archive"} className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-black hover:bg-[#bce600] transition-colors">Upload {isResource ? "Resource" : "Paper"}</a> : null}
+              action={isOwner ? <a href={isResource ? "/vault" : "/archive"} className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors">Upload {isResource ? "Resource" : "Paper"}</a> : null}
             />
           </div>
         ) : (
-          <div className="divide-y divide-[var(--border)]">
+          <div className="divide-y divide-[var(--border-default)]">
             {items.map((item) => {
               const title = isResource ? item.title : item.subject;
               const meta = isResource ? item.category : `${item.exam_type} • ${item.semester} ${item.year}`;
               const isDeleted = item.status === "deleted";
 
               return (
-                <div key={item.id} className={`p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-[var(--surface-soft)] ${isDeleted ? "opacity-70" : ""}`}>
+                <div key={item.id} className={`p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-[var(--bg-subtle)] ${isDeleted ? "opacity-70" : ""}`}>
                   <div className="flex gap-4">
-                    <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--background)] border border-[var(--border)]">
-                      {isResource ? <Database size={18} className="text-[var(--accent)]" /> : <FileText size={18} className="text-blue-400" />}
+                    <div className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--bg-base)] border border-[var(--border-default)]">
+                      {isResource ? <Database size={18} className="text-[var(--accent)]" /> : <FileText size={18} className="text-[var(--info)]" />}
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className={`text-base font-bold ${isDeleted ? "text-[var(--muted)] line-through" : "text-white"}`}>{title}</p>
-                        {isDeleted && <span className="rounded bg-red-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-red-400">Archived</span>}
+                        <p className={`text-base font-bold ${isDeleted ? "text-[var(--fg-muted)] line-through" : "text-[var(--fg-default)]"}`}>{title}</p>
+                        {isDeleted && <span className="rounded bg-[var(--error-muted)] px-1.5 py-0.5 text-[11px] font-bold uppercase text-[var(--error)]">Archived</span>}
                       </div>
                       
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
-                        <span className="font-medium text-white/70">{meta}</span>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--fg-muted)]">
+                        <span className="font-medium text-[var(--fg-muted)]">{meta}</span>
                         <span>•</span>
                         <span>v{item.version || "1.0"}</span>
                         <span>•</span>
@@ -123,7 +123,7 @@ export default function ContentTab({ profile, type, isOwner, isAdmin }: ContentT
                       </div>
                       
                       {/* Stats */}
-                      <div className="mt-2 flex items-center gap-4 text-xs font-medium text-[var(--muted)]">
+                      <div className="mt-2 flex items-center gap-4 text-xs font-medium text-[var(--fg-muted)]">
                         <div className="flex items-center gap-1.5"><Download size={12} /> {item.download_count || 0}</div>
                         <div className="flex items-center gap-1.5"><Star size={12} /> -</div>
                       </div>
@@ -134,23 +134,23 @@ export default function ContentTab({ profile, type, isOwner, isAdmin }: ContentT
                     <div className="relative">
                       <button 
                         onClick={() => setActiveMenuId(activeMenuId === item.id ? null : item.id)}
-                        className="p-2 text-[var(--muted)] hover:text-white hover:bg-white/5 rounded-md transition-colors"
+                        className="p-2 text-[var(--fg-muted)] hover:text-[var(--fg-default)] hover:bg-[var(--tint-2)] rounded-md transition-colors"
                       >
                         <MoreVertical size={16} />
                       </button>
 
                       {activeMenuId === item.id && (
-                        <div className="absolute right-0 top-10 z-10 w-40 rounded-lg border border-[var(--border)] bg-[#0A0A0A] p-1 shadow-xl">
-                          <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left text-white hover:bg-white/5">
+                        <div className="absolute right-0 top-10 z-10 w-40 rounded-lg border border-[var(--border-default)] bg-[var(--bg-inset)] p-1 shadow-xl">
+                          <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left text-[var(--fg-default)] hover:bg-[var(--tint-2)]">
                             <Edit size={14} /> Edit Metadata
                           </button>
-                          <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left text-white hover:bg-white/5">
+                          <button className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left text-[var(--fg-default)] hover:bg-[var(--tint-2)]">
                             <RefreshCw size={14} /> Replace File
                           </button>
                           <button 
                             onClick={() => handleArchive(item.id, item.status)}
                             className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left ${
-                              isDeleted ? "text-emerald-400 hover:bg-emerald-500/10" : "text-amber-400 hover:bg-amber-500/10"
+                              isDeleted ? "text-[var(--success)] hover:bg-[var(--success-muted)]" : "text-[var(--warning)] hover:bg-[var(--warning-muted)]"
                             }`}
                           >
                             {isDeleted ? <RefreshCw size={14} /> : <Trash2 size={14} />} 
@@ -171,7 +171,7 @@ export default function ContentTab({ profile, type, isOwner, isAdmin }: ContentT
         <button 
           onClick={loadMore}
           disabled={loading}
-          className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] py-3 text-sm font-bold text-white transition-colors hover:bg-[var(--surface-soft)] disabled:opacity-50"
+          className="w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] py-3 text-sm font-bold text-[var(--fg-default)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-50"
         >
           {loading ? "Loading..." : "Load More"}
         </button>

@@ -1,44 +1,40 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import { 
-  BellRing, Check, CheckSquare, FileText, FolderOpen, 
-  MessageSquare, Shield, Trash2, X, Filter 
-} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, BellRing, Check, CheckCheck, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
+import { notificationCategory } from "@/components/notifications/NotificationPortal";
 import { PageHeader } from "@/components/PageHeader";
-import { EmptyState, LoadingCard } from "@/components/ui/Feedback";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton } from "@/components/ui/Feedback";
 import { createClientComponentClient } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
-import { cn, formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime, timeAgo } from "@/lib/utils";
 import type { AppNotification } from "@/lib/types";
 
-// Category configuration matches portal
-const CATEGORIES = ["All", "Resources", "Past Papers", "Study Circles", "Tasks", "Messages", "Admin", "System"] as const;
-type FilterCategory = typeof CATEGORIES[number];
+const CATEGORIES = ["All", "Unread", "Resources", "Past Papers", "Study Circles", "Tasks", "Messages", "Admin", "System"] as const;
+type FilterCategory = (typeof CATEGORIES)[number];
 
-const getCategoryDetails = (type: string) => {
-  switch (type.toLowerCase()) {
-    case "resources":
-      return { icon: FolderOpen, color: "text-[var(--accent)]", bg: "bg-[var(--accent)]/10" };
-    case "past papers":
-      return { icon: FileText, color: "text-blue-400", bg: "bg-blue-500/10" };
-    case "study circles":
-      return { icon: MessageSquare, color: "text-purple-400", bg: "bg-purple-500/10" };
-    case "tasks":
-      return { icon: CheckSquare, color: "text-emerald-400", bg: "bg-emerald-500/10" };
-    case "messages":
-      return { icon: MessageSquare, color: "text-pink-400", bg: "bg-pink-500/10" };
-    case "admin":
-      return { icon: Shield, color: "text-amber-400", bg: "bg-amber-500/10" };
-    default:
-      return { icon: BellRing, color: "text-gray-400", bg: "bg-gray-500/10" };
-  }
-};
+const supabase = createClientComponentClient();
+
+/** Internal links only, so a crafted notification can't send people off-site. */
+const safeLink = (link?: string) => (link && link.startsWith("/") && !link.startsWith("//") ? link : null);
+
+/** "Today", "Yesterday", "Earlier this week", "Older" buckets for the inbox. */
+function bucketOf(iso: string) {
+  const date = new Date(iso);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const days = Math.floor((start.getTime() - date.getTime()) / 86_400_000) + 1;
+  if (date >= start) return "Today";
+  if (days <= 1) return "Yesterday";
+  if (days <= 7) return "Earlier this week";
+  return "Older";
+}
 
 export default function NotificationsPage() {
   const { profile } = useAuth();
-  const supabase = createClientComponentClient();
-  
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<FilterCategory>("All");
@@ -51,30 +47,26 @@ export default function NotificationsPage() {
         .from("notifications")
         .select("*")
         .eq("user_id", profile.id)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(200);
 
-      if (!error && data) {
-        setNotifications(Array.isArray(data) ? data : [data]);
-      }
+      if (!error && data) setNotifications(Array.isArray(data) ? data : [data]);
       setLoading(false);
     };
 
     void fetchNotifications();
 
-    // Listen for realtime updates
-    const channelName = `user-notif-page-${profile.id}`;
     const channel = supabase
-      .channel(channelName)
+      .channel(`user-notif-page-${profile.id}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${profile.id}` },
         (payload) => {
           setNotifications((prev) => {
-            const incoming = (payload.new as unknown) as AppNotification;
-            if (prev.some((item) => item.id === incoming.id)) return prev;
-            return [incoming, ...prev];
+            const incoming = payload.new as unknown as AppNotification;
+            return prev.some((item) => item.id === incoming.id) ? prev : [incoming, ...prev];
           });
-        }
+        },
       )
       .subscribe();
 
@@ -83,190 +75,184 @@ export default function NotificationsPage() {
     };
   }, [profile?.id]);
 
-  const filteredNotifications = useMemo(() => {
+  const counts = useMemo(() => {
+    const result: Record<string, number> = { All: notifications.length, Unread: notifications.filter((n) => !n.is_read).length };
+    for (const n of notifications) {
+      const key = CATEGORIES.find((c) => c.toLowerCase() === n.type.toLowerCase()) ?? "System";
+      result[key] = (result[key] ?? 0) + 1;
+    }
+    return result;
+  }, [notifications]);
+
+  const filtered = useMemo(() => {
     if (activeFilter === "All") return notifications;
-    return notifications.filter(n => n.type.toLowerCase() === activeFilter.toLowerCase());
+    if (activeFilter === "Unread") return notifications.filter((n) => !n.is_read);
+    return notifications.filter((n) => n.type.toLowerCase() === activeFilter.toLowerCase());
   }, [notifications, activeFilter]);
 
-  const unreadCount = filteredNotifications.filter(n => !n.is_read).length;
+  const groups = useMemo(() => {
+    const order = ["Today", "Yesterday", "Earlier this week", "Older"];
+    const map = new Map<string, AppNotification[]>();
+    for (const n of filtered) {
+      const bucket = bucketOf(n.created_at);
+      map.set(bucket, [...(map.get(bucket) ?? []), n]);
+    }
+    return order.filter((key) => map.has(key)).map((key) => ({ label: key, items: map.get(key)! }));
+  }, [filtered]);
 
-  const handleMarkRead = async (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
+  const unread = counts.Unread ?? 0;
+  const readCount = notifications.length - unread;
+
+  const markRead = async (id: string) => {
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
     await supabase.from("notifications").update({ is_read: true }).eq("id", id);
   };
 
-  const handleMarkAllRead = async () => {
-    const unreadIds = notifications.filter((n) => !n.is_read).map((n) => n.id);
-    if (unreadIds.length === 0) return;
-
-    setNotifications((prev) => prev.map((n) => 
-      unreadIds.includes(n.id) ? { ...n, is_read: true } : n
-    ));
-
-    await supabase.from("notifications").update({ is_read: true }).in("id", unreadIds);
+  const markAllRead = async () => {
+    const ids = notifications.filter((n) => !n.is_read).map((n) => n.id);
+    if (!ids.length) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await supabase.from("notifications").update({ is_read: true }).in("id", ids);
+    toast.success(`Marked ${ids.length} as read`);
   };
 
-  const handleClear = async (id: string, e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
+  const dismiss = async (id: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
     await supabase.from("notifications").delete().eq("id", id);
   };
 
-  const handleClearAllRead = async () => {
-    const readIds = notifications.filter((n) => n.is_read).map((n) => n.id);
-    if (!readIds.length) return;
-    
-    if (!confirm("Are you sure you want to delete all read notifications?")) return;
-
-    setNotifications((prev) => prev.filter((n) => !readIds.includes(n.id)));
-
-    await supabase.from("notifications").delete().in("id", readIds);
+  const clearRead = async () => {
+    const ids = notifications.filter((n) => n.is_read).map((n) => n.id);
+    if (!ids.length) return;
+    if (!window.confirm(`Delete ${ids.length} read notification${ids.length === 1 ? "" : "s"}? This can't be undone.`)) return;
+    setNotifications((prev) => prev.filter((n) => !n.is_read));
+    await supabase.from("notifications").delete().in("id", ids);
+    toast(`Cleared ${ids.length} read notification${ids.length === 1 ? "" : "s"}`);
   };
 
   if (!profile) return null;
-  if (loading) return <LoadingCard title="> loading inbox..." />;
 
   return (
-    <div className="mx-auto max-w-4xl pb-12">
-      <PageHeader 
-        title="Inbox" 
-        description="All your alerts, mentions, and updates across ChemSAGE." 
-        profile={profile} 
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        title="Notifications"
+        eyebrow="Account"
+        description={unread ? `${unread} unread. New uploads, messages, deadlines and admin updates land here.` : "You're all caught up."}
+        action={
+          <>
+            <Button variant="secondary" onClick={markAllRead} disabled={!unread}>
+              <CheckCheck size={16} /> Mark all read
+            </Button>
+            <Button variant="ghost" onClick={clearRead} disabled={!readCount}>
+              <Trash2 size={15} /> Clear read
+            </Button>
+          </>
+        }
       />
 
-      <div className="mt-8 flex flex-col md:flex-row gap-8">
-        
-        {/* Sidebar Filters */}
-        <div className="w-full shrink-0 md:w-64">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div className="flex items-center gap-2 mb-4 px-2">
-              <Filter size={16} className="text-[var(--muted)]" />
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--muted)]">Categories</h3>
-            </div>
-            <nav className="flex flex-col gap-1">
-              {CATEGORIES.map(category => {
-                const isActive = activeFilter === category;
-                return (
-                  <button
-                    key={category}
-                    onClick={() => setActiveFilter(category)}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                      isActive 
-                        ? "bg-[var(--accent)]/10 text-[var(--accent)]" 
-                        : "text-[var(--muted)] hover:bg-[var(--surface-soft)] hover:text-white"
-                    )}
-                  >
-                    {category}
-                    {category === "All" && notifications.filter(n => !n.is_read).length > 0 && (
-                      <span className="ml-2 bg-[var(--accent)] text-black px-1.5 py-0.5 rounded text-[10px]">
-                        {notifications.filter(n => !n.is_read).length}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+      {/* Filters */}
+      <div role="tablist" aria-label="Filter" className="scrollbar-hide -mx-[var(--page-pad)] mb-5 flex gap-1.5 overflow-x-auto px-[var(--page-pad)] md:mx-0 md:flex-wrap md:px-0">
+        {CATEGORIES.filter((c) => c === "All" || c === "Unread" || counts[c]).map((category) => {
+          const selected = category === activeFilter;
+          return (
+            <button
+              key={category}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveFilter(category)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
+                selected
+                  ? "border-[var(--fg-default)] bg-[var(--fg-default)] text-[var(--bg-base)]"
+                  : "border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg-default)]",
+              )}
+            >
+              {category}
+              <span className={cn("tabular", selected ? "opacity-70" : "text-[var(--fg-faint)]")}>{counts[category] ?? 0}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="space-y-2" role="status" aria-label="Loading notifications">
+          {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-20" />)}
         </div>
-
-        {/* Content Area */}
-        <div className="min-w-0 flex-1 space-y-4">
-          {/* Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-3">
-            <p className="text-sm font-medium text-[var(--muted)]">
-              Showing <strong className="text-white">{filteredNotifications.length}</strong> {activeFilter === "All" ? "total" : activeFilter.toLowerCase()} notifications
-            </p>
-            <div className="flex gap-2">
-              {unreadCount > 0 && (
-                <button 
-                  onClick={handleMarkAllRead}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--surface-soft)] border border-[var(--border)] px-4 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:text-white hover:border-white/20 active:scale-[0.97]"
-                >
-                  <Check size={14} /> Mark all read
-                </button>
-              )}
-              {filteredNotifications.some(n => n.is_read) && (
-                <button 
-                  onClick={handleClearAllRead}
-                  className="flex items-center gap-2 rounded-lg bg-[var(--surface-soft)] border border-[var(--border)] px-4 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:text-red-400 hover:border-red-500/30 active:scale-[0.97]"
-                >
-                  <Trash2 size={14} /> Clear read
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* List */}
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-            {filteredNotifications.length === 0 ? (
-              <div className="p-12">
-                <EmptyState 
-                  title="Inbox Zero" 
-                  description={activeFilter === "All" ? "You have no notifications." : `No notifications found for ${activeFilter}.`} 
-                />
-              </div>
-            ) : (
-              <div className="divide-y divide-[var(--border)]">
-                {filteredNotifications.map((n) => {
-                  const { icon: Icon, color, bg } = getCategoryDetails(n.type);
-                  
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={BellRing}
+          title={activeFilter === "Unread" ? "Nothing unread" : "No notifications"}
+          description={activeFilter === "All" || activeFilter === "Unread" ? "When something needs your attention, it shows up here." : `Nothing in ${activeFilter} yet.`}
+        />
+      ) : (
+        <div className="space-y-6">
+          {groups.map((group) => (
+            <section key={group.label} aria-label={group.label}>
+              <h2 className="text-overline mb-2 px-1 text-[var(--fg-faint)]">{group.label}</h2>
+              <ul className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)]">
+                {group.items.map((n) => {
+                  const { icon: Icon, color } = notificationCategory(n.type);
+                  const href = safeLink(n.link);
                   return (
-                    <div 
-                      key={n.id}
-                      className={cn(
-                        "group relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 transition-colors",
-                        n.is_read ? "bg-transparent opacity-80" : "bg-[var(--surface-soft)]"
-                      )}
-                    >
-                      <div className="flex gap-4">
-                        <div className={`mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] ${bg} ${color}`}>
-                          <Icon size={18} />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className={cn(
-                              "text-base font-bold",
-                              n.is_read ? "text-[var(--muted)]" : "text-white"
-                            )}>
-                              {n.type}
-                            </p>
-                            {!n.is_read && <span className="rounded bg-[var(--accent)]/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--accent)] border border-[var(--accent)]/20">New</span>}
-                          </div>
-                          <p className="mt-1 text-sm text-[var(--muted)] max-w-2xl leading-relaxed">
-                            {n.message}
-                          </p>
-                          <p className="mt-2 text-xs font-medium text-[var(--border)]">
-                            {formatDateTime(n.created_at)}
-                          </p>
-                        </div>
+                    <li key={n.id} className="group relative flex items-start gap-3.5 px-4 py-3.5 transition-colors hover:bg-[var(--tint-1)]">
+                      {!n.is_read ? <span aria-hidden="true" className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-[var(--highlight)]" /> : null}
+                      <span
+                        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
+                        style={{ color, background: `color-mix(in oklab, ${color} 12%, transparent)` }}
+                      >
+                        <Icon size={17} />
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-baseline gap-2">
+                          <span className={cn("text-[0.8125rem]", n.is_read ? "font-medium text-[var(--fg-muted)]" : "font-semibold text-[var(--fg-default)]")}>{n.type}</span>
+                          <time dateTime={n.created_at} title={formatDateTime(n.created_at)} className="text-xs text-[var(--fg-faint)]">
+                            {timeAgo(n.created_at)}
+                          </time>
+                        </p>
+                        <p className={cn("mt-0.5 text-sm leading-relaxed", n.is_read ? "text-[var(--fg-muted)]" : "text-[var(--fg-default)]")}>{n.message}</p>
+                        {href ? (
+                          <Link
+                            href={href}
+                            onClick={() => !n.is_read && void markRead(n.id)}
+                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
+                          >
+                            Open <ArrowUpRight size={12} />
+                          </Link>
+                        ) : null}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 mt-2 sm:mt-0 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        {!n.is_read && (
-                          <button 
-                            onClick={() => handleMarkRead(n.id)}
-                            className="flex items-center gap-2 rounded-lg bg-[var(--background)] border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:text-white hover:border-white/30"
+                      <div className="flex shrink-0 items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
+                        {!n.is_read ? (
+                          <button
+                            type="button"
+                            onClick={() => markRead(n.id)}
+                            aria-label="Mark as read"
+                            title="Mark as read"
+                            className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--success)]"
                           >
-                            <Check size={14} /> Mark Read
+                            <Check size={15} />
                           </button>
-                        )}
-                        <button 
-                          onClick={() => handleClear(n.id)}
-                          className="flex items-center gap-2 rounded-lg bg-[var(--background)] border border-[var(--border)] px-3 py-2 text-xs font-bold text-[var(--muted)] transition-colors hover:text-red-400 hover:border-red-500/30"
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => dismiss(n.id)}
+                          aria-label="Dismiss"
+                          title="Dismiss"
+                          className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--error-muted)] hover:text-[var(--error)]"
                         >
-                          <X size={14} /> Clear
+                          <X size={15} />
                         </button>
                       </div>
-                    </div>
+                    </li>
                   );
                 })}
-              </div>
-            )}
-          </div>
+              </ul>
+            </section>
+          ))}
         </div>
-      </div>
+      )}
     </div>
   );
 }
