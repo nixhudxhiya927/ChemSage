@@ -1,161 +1,132 @@
 @import "tailwindcss";
+/* tasteskill's app.css, holding the sheet's tokens. In the components layer so utilities still win. */
+@import "./app-kit.css" layer(components);
 
 /* `dark:` follows the data-theme attribute set by the theme script in layout.tsx */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   ChemSAGE Design System v4 — Black & White
+   ChemSAGE design system v5: Editorial greeting
 
-   Ink and paper. Black on white in light mode, white on true black in dark
-   mode. Greys only carry hierarchy (secondary text, rules, hover washes).
-   One signal red, used for errors and overdue work and nothing else.
+   Warm graphite on white. Tonal panels one step off white carry the
+   structure; every figure is set at regular weight. One deep teal means
+   "now" (under 2% of the screen) and one red means "this has failed".
+   Instrument Sans everywhere, Instrument Serif for the greeting only.
 
-   Type is a single family, Archivo: expanded widths for headings, normal
-   width for reading. Space, not boxes, does the grouping.
+   Every value lives in the token block of app-kit.css. This file only maps
+   the older token names onto those tokens and adds shared primitives.
+
+   Grid: a centred 1100px column on 12 columns, 12 x 77 + 11 x 16 = 1100.
+   At 1440 with the 224px drawer the sheet is 1440 - 224 - 16 = 1200px wide,
+   and the column sits 50px in from each side (48px page padding + 2px).
+   Spans used: 3 = 263, 4 = 356, 6 = 542, 8 = 728, 9 = 821, so
+   4 x 263 + 3 x 16 = 821 + 16 + 263 = 542 + 16 + 542 = 1100.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* The fonts are the local files in ./fonts (SIL OFL 1.1, licences beside them). Declared here rather
+   than with next/font so the family names stay exactly "Instrument Sans" and "Instrument Serif". */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("./fonts/InstrumentSans-Variable.ttf") format("truetype");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("./fonts/InstrumentSerif-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ═══ Older token names, mapped onto the sheet's tokens ═══════════════════ */
+
 :root {
-  color-scheme: light;
+  --bg-base: var(--ground);
+  --bg-raised: var(--raised);
+  --bg-overlay: var(--overlay);
+  --bg-canvas: var(--canvas);
+  --bg-sheet: var(--ground);
+  --nav-hover: var(--hover);
+  --nav-active: var(--active);
+  --search-bg: var(--hover);
+  --bubble-in: var(--pill-neutral-bg);
+  --bubble-out: var(--primary);
+  --bubble-out-ink: var(--primary-ink);
+  --bg-subtle: var(--surface);
+  --bg-muted: var(--rule);
+  --bg-inset: var(--surface);
 
-  /* ── Paper ───────────────────────────────────────────────────────────── */
-  --bg-base:    #ffffff;
-  --bg-raised:  #ffffff;
-  --bg-overlay: #ffffff;
-  --bg-canvas:  #f1f1f1; /* app background behind the content sheet */
-  --bg-sheet:   #ffffff; /* the rounded content sheet */
-  --nav-hover:  #e6e6e6;
-  --nav-active: #dcdcdc;
-  --search-bg:  #e4e4e4;
-  --bubble-in:  #ededed; /* messages from other people */
-  --bg-subtle:  #f4f4f4; /* hover wash, selected rows */
-  --bg-muted:   #e9e9e9;
-  --bg-inset:   #f7f7f7; /* chat canvas */
+  --fg-default: var(--text);
+  --fg-muted: var(--muted);
+  --fg-faint: var(--faint);
 
-  /* ── Ink ─────────────────────────────────────────────────────────────── */
-  --fg-default: #000000;
-  --fg-muted:   #555555; /* 7.5:1 on white */
-  --fg-faint:   #747474; /* 4.6:1 on white */
+  --border-subtle: var(--rule);
+  --border-default: var(--border);
+  --border-strong: var(--control);
 
-  /* ── Rules ───────────────────────────────────────────────────────────── */
-  --border-subtle:  #efefef;
-  --border-default: #e2e2e2;
-  --border-strong:  #c4c4c4;
+  --highlight: var(--primary);
+  --highlight-fg: var(--primary-ink);
+  --highlight-muted: var(--tint-3);
 
-  /* ── Accent is the ink itself ────────────────────────────────────────── */
-  --accent:        #000000;
-  --accent-hover:  #2b2b2b;
-  --accent-fg:     #ffffff;
-  --accent-muted:  rgba(0, 0, 0, 0.05);
-  --accent-border: rgba(0, 0, 0, 0.22);
+  --success: var(--positive);
+  --success-muted: var(--pill-positive-bg);
+  --success-border: var(--border);
+  --success-solid: var(--positive);
+  --warning-muted: var(--pill-warning-bg);
+  --warning-border: var(--border);
+  --warning-solid: var(--warning);
+  --info: var(--text);
+  --info-muted: var(--pill-neutral-bg);
+  --info-border: var(--border);
+  --error: var(--negative);
+  --error-muted: var(--pill-negative-bg);
+  --error-border: var(--negative-border);
+  --error-solid: var(--negative);
+  --on-solid: var(--primary-ink);
 
-  --highlight:       #000000;
-  --highlight-fg:    #ffffff;
-  --highlight-muted: rgba(0, 0, 0, 0.08);
-
-  /* ── State: neutral, except the one red ──────────────────────────────── */
-  --success:        #000000;
-  --success-muted:  rgba(0, 0, 0, 0.05);
-  --success-border: rgba(0, 0, 0, 0.18);
-  --success-solid:  #000000;
-
-  --warning:        #000000;
-  --warning-muted:  rgba(0, 0, 0, 0.05);
-  --warning-border: rgba(0, 0, 0, 0.18);
-  --warning-solid:  #000000;
-
-  --info:        #000000;
-  --info-muted:  rgba(0, 0, 0, 0.05);
-  --info-border: rgba(0, 0, 0, 0.18);
-
-  --error:        #c8102e;
-  --error-muted:  rgba(200, 16, 46, 0.07);
-  --error-border: rgba(200, 16, 46, 0.32);
-  --error-solid:  #c8102e;
-
-  --on-solid: #ffffff;
-
-  /* ── Modules no longer carry colours: every module is ink ────────────── */
-  --mod-dashboard: var(--fg-default);
-  --mod-vault:     var(--fg-default);
-  --mod-archive:   var(--fg-default);
-  --mod-schedule:  var(--fg-default);
-  --mod-hub:       var(--fg-default);
-  --mod-groups:    var(--fg-default);
-  --mod-tasks:     var(--fg-default);
-  --mod-admin:     var(--fg-default);
-
-  /* ── Washes ──────────────────────────────────────────────────────────── */
-  --tint-1: rgba(0, 0, 0, 0.025);
-  --tint-2: rgba(0, 0, 0, 0.045);
-  --tint-3: rgba(0, 0, 0, 0.08);
-  --scrim:  rgba(0, 0, 0, 0.42);
+  --mod-dashboard: var(--text);
+  --mod-vault: var(--text);
+  --mod-archive: var(--text);
+  --mod-schedule: var(--text);
+  --mod-hub: var(--text);
+  --mod-groups: var(--text);
+  --mod-tasks: var(--text);
+  --mod-admin: var(--text);
   --grid-line: transparent;
 
-  /* ── Elevation: flat surfaces; only floating layers cast a shadow ────── */
-  --elev-sm: 0 0 #0000;
-  --elev-md: 0 1px 2px rgba(0, 0, 0, 0.05), 0 10px 28px -14px rgba(0, 0, 0, 0.16);
-  --elev-lg: 0 2px 6px rgba(0, 0, 0, 0.06), 0 32px 72px -24px rgba(0, 0, 0, 0.3);
+  /* The mark sits in the accent, its ring cut out in the colour behind it */
+  --logo-fill: var(--accent);
+  --logo-ring: var(--canvas);
 
-  /* ── Brand mark ──────────────────────────────────────────────────────── */
-  --logo-fill: #000000;
-  --logo-ring: #ffffff;
-
-  /* ── Radii, by hierarchy: controls < cards < sheets ──────────────────── */
-  --radius-xs:  6px;
-  --radius-sm:  8px;
-  --radius-md:  12px;
-  --radius-lg:  16px;
-  --radius-xl:  24px;
-  --radius-2xl: 28px;
-  --radius-3xl: 32px;
-  --radius-full: 9999px;
-
-  /* ── Layout ──────────────────────────────────────────────────────────── */
-  --content-max:     1120px;
-  --content-narrow:  720px;
-  --sidebar-width:   256px;
+  /* Layout */
+  --content-max: 1100px;
+  --content-narrow: 728px;
   --sidebar-compact: 68px;
-  --panel-width:     320px;
-  --topbar-h:        64px;
-  --tabbar-h:        72px;
-  --page-pad:        20px;
+  --panel-width: 320px;
+  --list-width: 384px;
+  --topbar-h: 64px;
+  --tabbar-h: 72px;
+  --page-pad: 16px;
   --shell-chrome: calc(var(--topbar-h) + var(--tabbar-h) + env(safe-area-inset-bottom) + var(--page-pad) * 2);
 
-  /* ── Spacing (4px grid) ──────────────────────────────────────────────── */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
-  --space-16: 64px;
+  /* Motion: one pair everywhere */
+  --duration-fast: var(--t-press);
+  --duration-default: var(--t-ui);
+  --duration-medium: var(--t-ui);
+  --duration-slow: var(--t-ui);
+}
 
-  /* ── Motion ──────────────────────────────────────────────────────────── */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --duration-fast: 100ms;
-  --duration-default: 150ms;
-  --duration-medium: 220ms;
-  --duration-slow: 320ms;
-
-  /* ── Legacy aliases ──────────────────────────────────────────────────── */
-  --background:   var(--bg-base);
-  --foreground:   var(--fg-default);
-  --muted:        var(--fg-muted);
-  --surface:      var(--bg-raised);
-  --surface-soft: var(--bg-subtle);
-  --border:       var(--border-default);
-  --feat-schedule: var(--fg-default);
-  --feat-groups:   var(--fg-default);
-  --feat-vault:    var(--fg-default);
-  --feat-tasks:    var(--fg-default);
+@media (min-width: 641px) {
+  :root {
+    --page-pad: 24px;
+  }
 }
 
 @media (min-width: 768px) {
   :root {
-    --page-pad: 40px;
     --shell-chrome: calc(var(--topbar-h) + 16px + var(--page-pad) * 2);
   }
 }
@@ -166,84 +137,39 @@
   }
 }
 
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  --bg-base:    #000000;
-  --bg-raised:  #121212;
-  --bg-overlay: #1a1a1a;
-  --bg-canvas:  #000000;
-  --bg-sheet:   #121212;
-  --nav-hover:  #1a1a1a;
-  --nav-active: #2a2a2a;
-  --search-bg:  #1c1c1c;
-  --bubble-in:  #242424;
-  --bg-subtle:  #161616;
-  --bg-muted:   #222222;
-  --bg-inset:   #080808;
-
-  --fg-default: #ffffff;
-  --fg-muted:   #a6a6a6; /* 8.4:1 on black */
-  --fg-faint:   #858585; /* 5.5:1 on black */
-
-  --border-subtle:  #161616;
-  --border-default: #242424;
-  --border-strong:  #3d3d3d;
-
-  --accent:        #ffffff;
-  --accent-hover:  #d9d9d9;
-  --accent-fg:     #000000;
-  --accent-muted:  rgba(255, 255, 255, 0.07);
-  --accent-border: rgba(255, 255, 255, 0.28);
-
-  --highlight:       #ffffff;
-  --highlight-fg:    #000000;
-  --highlight-muted: rgba(255, 255, 255, 0.14);
-
-  --success:        #ffffff;
-  --success-muted:  rgba(255, 255, 255, 0.07);
-  --success-border: rgba(255, 255, 255, 0.2);
-  --success-solid:  #ffffff;
-
-  --warning:        #ffffff;
-  --warning-muted:  rgba(255, 255, 255, 0.07);
-  --warning-border: rgba(255, 255, 255, 0.2);
-  --warning-solid:  #ffffff;
-
-  --info:        #ffffff;
-  --info-muted:  rgba(255, 255, 255, 0.07);
-  --info-border: rgba(255, 255, 255, 0.2);
-
-  --error:        #ff5a6e;
-  --error-muted:  rgba(255, 90, 110, 0.1);
-  --error-border: rgba(255, 90, 110, 0.36);
-  --error-solid:  #e5243f;
-
-  --on-solid: #000000;
-
-  --tint-1: rgba(255, 255, 255, 0.03);
-  --tint-2: rgba(255, 255, 255, 0.055);
-  --tint-3: rgba(255, 255, 255, 0.1);
-  --scrim:  rgba(0, 0, 0, 0.72);
-
-  --elev-md: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 12px 32px -12px rgba(0, 0, 0, 0.9);
-  --elev-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 32px 80px -20px rgba(0, 0, 0, 0.95);
-
-  --logo-fill: #ffffff;
-  --logo-ring: #000000;
-}
-
-/* ═══ Tailwind theme ═══════════════════════════════════════════════════════ */
+/* ═══ Tailwind theme: utilities read the same tokens ══════════════════════ */
 
 @theme inline {
-  --color-background: var(--bg-base);
-  --color-foreground: var(--fg-default);
-  --color-accent: var(--accent);
+  --color-background: var(--ground);
+  --color-foreground: var(--text);
 
-  --font-sans: var(--font-archivo), "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: var(--font-archivo), "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* Small data labels stay in the text face; real code uses --font-code */
-  --font-mono: var(--font-archivo), "Archivo", system-ui, sans-serif;
+  --font-sans: var(--font);
+  --font-display: var(--font);
+  --font-serif: var(--font-greeting);
+  --font-mono: var(--font);
+
+  --text-xs: var(--fs-small);
+  --text-xs--line-height: var(--lh-small);
+  --text-sm: var(--fs-body);
+  --text-sm--line-height: var(--lh-body);
+  --text-base: var(--fs-lead);
+  --text-base--line-height: var(--lh-lead);
+  --text-lg: var(--fs-lead);
+  --text-lg--line-height: var(--lh-lead);
+  --text-xl: var(--fs-page);
+  --text-xl--line-height: var(--lh-page);
+  --text-2xl: var(--fs-page);
+  --text-2xl--line-height: var(--lh-page);
+  --text-3xl: var(--fs-kpi);
+  --text-3xl--line-height: var(--lh-kpi);
+  --text-4xl: var(--fs-title-md);
+  --text-4xl--line-height: var(--lh-title-md);
+  --text-5xl: var(--fs-title);
+  --text-5xl--line-height: var(--lh-title);
+
+  --radius-panel: var(--radius-card);
+  --radius-row: var(--radius-inner);
+  --radius-frame: var(--radius-sheet);
 
   --shadow-xs: var(--elev-sm);
   --shadow-sm: var(--elev-sm);
@@ -255,78 +181,136 @@
 
 /* ═══ Base ═════════════════════════════════════════════════════════════════ */
 
-:root {
-  --font-code: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
-}
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-width: thin;
+    scrollbar-color: var(--control) transparent;
+  }
 
-* {
-  -webkit-tap-highlight-color: transparent;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-}
+  html,
+  body {
+    min-height: 100%;
+  }
 
-html,
-body {
-  min-height: 100%;
-}
+  html {
+    scroll-behavior: smooth;
+  }
 
-html {
-  scroll-behavior: smooth;
-  -webkit-text-size-adjust: 100%;
-}
+  body {
+    font-variant-numeric: tabular-nums;
+    text-rendering: optimizeLegibility;
+  }
 
-body {
-  background: var(--bg-base);
-  color: var(--fg-default);
-  font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 1.6;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
 
-/* Headings are set wide: Archivo's expanded cut, tight and heavy */
-.font-display {
-  font-stretch: 116%;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
+  p {
+    text-wrap: pretty;
+  }
 
-h1, h2, h3 {
-  text-wrap: balance;
-}
+  ::selection {
+    background: var(--text);
+    color: var(--ground);
+  }
 
-p {
-  text-wrap: pretty;
-}
+  button,
+  [role="button"],
+  summary,
+  select,
+  label[for] {
+    cursor: pointer;
+  }
 
-::selection {
-  background: var(--fg-default);
-  color: var(--bg-base);
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--faint);
+    opacity: 1;
+  }
+
+  /* Checkboxes and radios: a 44px box (the hit area), an 18px mark drawn inside it.
+     The negative margin keeps the mark's own footprint in the layout. */
+  input[type="checkbox"]:not(.switch),
+  input[type="radio"] {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -13px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  input[type="checkbox"]:not(.switch)::before,
+  input[type="radio"]::before {
+    content: "";
+    position: absolute;
+    inset: 13px;
+    border: 1.5px solid var(--control-strong);
+    border-radius: var(--radius-check);
+    background: var(--raised);
+    transition: background-color var(--t-hover) var(--ease-out), border-color var(--t-hover) var(--ease-out);
+  }
+  input[type="radio"]::before {
+    border-radius: var(--radius-full);
+  }
+  input[type="checkbox"]:not(.switch):checked::before,
+  input[type="radio"]:checked::before {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  input[type="checkbox"]:not(.switch):checked::after {
+    content: "";
+    position: absolute;
+    left: 19px;
+    top: 16px;
+    width: 6px;
+    height: 10px;
+    border: solid var(--primary-ink);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  input[type="radio"]:checked::after {
+    content: "";
+    position: absolute;
+    inset: 19px;
+    border-radius: var(--radius-full);
+    background: var(--primary-ink);
+  }
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: none;
+  }
+  input[type="checkbox"]:not(.switch):focus-visible::before,
+  input[type="radio"]:focus-visible::before {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 
 :focus-visible {
-  outline: 2px solid var(--fg-default);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
-}
-
-button,
-[role="button"],
-summary,
-select,
-label[for] {
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: not-allowed;
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb { background: var(--control); border-radius: var(--radius-full); border: 3px solid transparent; background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -339,77 +323,280 @@ button:disabled {
   }
 }
 
+/* ═══ Shared primitives ════════════════════════════════════════════════════ */
+
+@layer components {
+  /* A tonal panel: one layer, its title and rows sit directly on it. No border, no shadow. */
+  .panel {
+    min-width: 0;
+    padding: var(--pad);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 24px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: var(--fs-section);
+    line-height: var(--lh-body);
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  /* The one white inner card per screen (the main chart) */
+  .inner-card {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-inner);
+    background: var(--raised);
+  }
+
+  /* A 63px row card inside a tonal panel: one step lighter, a border one step darker */
+  .row-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: var(--row-height);
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-inner);
+    background: var(--raised);
+    transition: border-color var(--t-hover) var(--ease-out), transform var(--t-press) var(--ease-out);
+  }
+  a.row-card:hover,
+  button.row-card:hover,
+  .row-card[data-interactive]:hover {
+    border-color: var(--control);
+  }
+  a.row-card:active,
+  button.row-card:active {
+    transform: scale(0.985);
+  }
+
+  /* A filter chip: a 44px box with a 32px pill drawn inside it */
+  .chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+    border: 6px solid transparent;
+    border-radius: var(--radius-control);
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--control);
+    color: var(--muted);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--t-ui) var(--ease-out), color var(--t-ui) var(--ease-out), box-shadow var(--t-ui) var(--ease-out), transform var(--t-press) var(--ease-out);
+  }
+  .chip:hover {
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--control-strong);
+  }
+  .chip:active {
+    transform: scale(0.985);
+  }
+  .chip[aria-pressed="true"],
+  .chip[aria-selected="true"],
+  .chip[aria-checked="true"] {
+    background-color: var(--active);
+    box-shadow: none;
+    color: var(--text);
+  }
+  .chip:disabled,
+  .chip[aria-disabled="true"] {
+    opacity: 0.5;
+  }
+
+  /* A text action: ink words in a 44px box */
+  .text-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--text);
+    font-weight: 500;
+    text-underline-offset: 4px;
+    white-space: nowrap;
+  }
+  .text-link:hover {
+    text-decoration: underline;
+  }
+
+  /* A missing value: a short grey mark, never a dash at value size */
+  .missing {
+    display: inline-block;
+    width: 6px;
+    height: 2px;
+    border-radius: var(--radius-full);
+    background: var(--muted);
+    vertical-align: middle;
+  }
+
+  /* The one quiet notice per view, shown in demo mode */
+  .notice {
+    padding: 8px 12px;
+    border: 1px solid var(--notice-border);
+    border-radius: var(--radius-sm);
+    background: var(--notice-bg);
+    color: var(--notice-ink);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  /* A switch: a 44px box, a 28 x 16 track drawn inside it */
+  input.switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    margin: -14px -8px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  input.switch::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 14px;
+    width: 28px;
+    height: 16px;
+    border-radius: var(--radius-full);
+    background: var(--control);
+    transition: background-color var(--t-ui) var(--ease-out);
+  }
+  input.switch::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    top: 16px;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-full);
+    background: var(--raised);
+    transition: transform var(--t-ui) var(--ease-out);
+  }
+  input.switch:checked::before {
+    background: var(--primary);
+  }
+  input.switch:checked::after {
+    transform: translateX(12px);
+    background: var(--primary-ink);
+  }
+  input.switch:focus-visible {
+    outline: none;
+  }
+  input.switch:focus-visible::before {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+}
+
 /* ═══ Typography ═══════════════════════════════════════════════════════════ */
 
+/* The serif greeting: the dashboard h1 and the landing headline, nowhere else */
 @utility text-display {
-  font-family: var(--font-display);
-  font-stretch: 116%;
-  font-size: 3rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.025em;
-  color: var(--fg-default);
+  font-family: var(--font-greeting);
+  font-size: var(--fs-title-sm);
+  line-height: var(--lh-title-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text);
+  @media (min-width: 641px) {
+    font-size: var(--fs-title-md);
+    line-height: var(--lh-title-md);
+  }
+  @media (min-width: 1101px) {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
 }
 
+/* Page titles: the sans at 24/400 */
 @utility text-h1 {
-  font-family: var(--font-display);
-  font-stretch: 112%;
-  font-size: 2rem;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  color: var(--fg-default);
+  font-family: var(--font);
+  font-size: var(--fs-page);
+  line-height: var(--lh-page);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text);
 }
 
+/* Panel and section titles */
 @utility text-h2 {
-  font-family: var(--font-display);
-  font-stretch: 108%;
-  font-size: 1.1875rem;
+  font-size: var(--fs-section);
+  line-height: var(--lh-body);
   font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--fg-default);
+  color: var(--text);
 }
 
 @utility text-h3 {
-  font-size: 0.9375rem;
-  font-weight: 600;
-  line-height: 1.45;
-  color: var(--fg-default);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 500;
+  color: var(--text);
 }
 
 @utility text-body {
-  font-size: 0.9375rem;
+  font-size: var(--fs-body);
   font-weight: 400;
-  line-height: 1.6;
-  color: var(--fg-muted);
+  line-height: var(--lh-body);
+  color: var(--muted);
 }
 
 @utility text-caption {
-  font-size: 0.8125rem;
+  font-size: var(--fs-small);
   font-weight: 400;
-  line-height: 1.5;
-  color: var(--fg-muted);
+  line-height: var(--lh-small);
+  color: var(--muted);
 }
 
-/* Small label: sentence case, no tracking. It used to be all caps + mono. */
+/* Small label: sentence case, no tracking */
 @utility text-overline {
-  font-size: 0.8125rem;
+  font-size: var(--fs-small);
   font-weight: 500;
-  line-height: 1.4;
+  line-height: var(--lh-small);
   letter-spacing: 0;
   text-transform: none;
-  color: var(--fg-muted);
+  color: var(--muted);
+}
+
+/* Figures: regular weight, tabular */
+@utility text-kpi {
+  font-size: var(--fs-kpi);
+  line-height: var(--lh-kpi);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 @utility text-mono {
-  font-family: var(--font-sans);
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
 }
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Retired: the expanded heading cut belonged to the old typeface */
+@utility font-display {
+  font-family: var(--font);
 }
 
 /* ═══ Layout helpers ═══════════════════════════════════════════════════════ */
@@ -429,19 +616,25 @@ button:disabled {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A 44px hit area for a control drawn smaller inside it */
+@utility hit {
+  min-height: 44px;
+  min-width: 44px;
+}
+
 /* Retired decoration, kept as no-ops so older markup still compiles cleanly */
 @utility paper-grid { background-image: none; }
 @utility marker { background: none; }
-@utility glass { background: var(--bg-raised); border: 1px solid var(--border-default); }
-@utility glass-light { background: var(--bg-subtle); border: 1px solid var(--border-default); }
-@utility glass-border { border: 1px solid var(--border-default); }
-@utility text-gradient { color: var(--fg-default); }
+@utility glass { background: var(--raised); border: 1px solid var(--border); }
+@utility glass-light { background: var(--surface); }
+@utility glass-border { border: 1px solid var(--border); }
+@utility text-gradient { color: var(--text); }
 
 /* ═══ Markdown inside chat bubbles ═════════════════════════════════════════ */
 
 .md-content {
   overflow-wrap: anywhere;
-  line-height: 1.5;
+  line-height: var(--lh-body);
 }
 .md-content p { margin: 0; }
 .md-content p + p { margin-top: 0.45em; }
@@ -465,7 +658,7 @@ button:disabled {
   overflow-x: auto;
 }
 .md-content pre code { padding: 0; background: none; }
-.md-content img { max-width: 100%; max-height: 320px; border-radius: var(--radius-md); }
+.md-content img { max-width: 100%; max-height: 320px; border-radius: var(--radius-lg); }
 .md-content blockquote {
   margin: 0.3em 0;
   padding-left: 0.75em;
@@ -473,30 +666,31 @@ button:disabled {
 }
 .md-content .katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
 
-/* ═══ Motion: only for things people trigger ═══════════════════════════════ */
+/* ═══ Motion: feedback only, one pair (180ms, strong ease-out) ═════════════ */
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes scale-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
-@keyframes slide-in-right { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes spinner { to { transform: rotate(360deg); } }
 @keyframes scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
 @keyframes skeleton { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
 
-@utility animate-fade-in { animation: fade-in var(--duration-medium) ease-out both; }
-@utility animate-scale-in { animation: scale-in var(--duration-medium) var(--ease-out) both; }
-@utility animate-backdrop-enter { animation: fade-in var(--duration-medium) ease-out both; }
-@utility animate-sheet-up { animation: sheet-up var(--duration-slow) var(--ease-out) both; }
-@utility animate-slide-down { animation: rise var(--duration-medium) var(--ease-out) both; }
-@utility animate-drawer-in { animation: drawer-in var(--duration-slow) var(--ease-out) both; }
-@utility animate-slide-in-right { animation: slide-in-right var(--duration-slow) var(--ease-out) both; }
+@utility animate-fade-in { animation: fade-in var(--t-ui) var(--ease-out) both; }
+@utility animate-scale-in { animation: scale-in var(--t-ui) var(--ease-out) both; }
+@utility animate-backdrop-enter { animation: fade-in var(--t-ui) var(--ease-out) both; }
+@utility animate-sheet-up { animation: sheet-up var(--t-ui) var(--ease-out) both; }
+@utility animate-slide-down { animation: rise var(--t-ui) var(--ease-out) both; }
+@utility animate-row-in { animation: rise var(--t-ui) var(--ease-out) both; }
+@utility animate-drawer-in { animation: drawer-in var(--t-ui) var(--ease-out) both; }
+@utility animate-slide-in-right { animation: slide-in-right var(--t-ui) var(--ease-out) both; }
 @utility animate-spinner { animation: spinner 0.7s linear infinite; }
 @utility animate-spectrum-scan { animation: scan 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @utility animate-skeleton { animation: skeleton 1.6s ease-in-out infinite; }
 
-/* Page-load entrances were decoration; they now render in place */
+/* Page-load entrances were decoration; they render in place */
 @utility animate-slide-up { animation: none; }
 @utility animate-fade-in-up { animation: none; }
 @utility animate-msg-left { animation: none; }

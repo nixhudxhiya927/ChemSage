@@ -22,6 +22,8 @@ export interface NavItem {
   color: string;
   group: "Workspace" | "Library" | "Plan" | "People";
   blurb: string;
+  /** A count on a queue that needs action (unread chats, waiting approvals) */
+  count?: number;
 }
 
 /**

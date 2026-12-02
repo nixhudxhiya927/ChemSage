@@ -101,7 +101,7 @@ export function NotificationBell() {
         type="button"
         onClick={toggleOpen}
         className={cn(
-          "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
+          "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding transition-colors duration-[var(--t-ui)]",
           isOpen
             ? "bg-[var(--nav-active)] text-[var(--fg-default)]"
             : "text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
@@ -112,7 +112,7 @@ export function NotificationBell() {
       >
         <Bell size={20} />
         {unreadCount > 0 ? (
-          <span className="tabular absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--highlight)] px-1 text-xs font-bold leading-none text-[var(--highlight-fg)] ring-2 ring-[var(--bg-base)]">
+          <span className="tabular absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[length:var(--fs-small)] font-medium leading-none text-[var(--primary-ink)] ring-2 ring-[var(--canvas)]">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         ) : null}

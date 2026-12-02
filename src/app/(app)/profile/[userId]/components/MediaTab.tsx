@@ -1,271 +1,252 @@
-import { useState, useRef } from "react";
-import { createClientComponentClient } from "@/lib/supabase";
-import { Image as ImageIcon, UploadCloud, Trash2, CheckCircle2 } from "lucide-react";
+"use client";
+
+import { useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { FieldError } from "@/components/ui/Input";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
+import { formatBytes } from "@/lib/utils";
+import { Banner } from "./ProfileHeader";
+import { SaveBar, SettingsSection, SettingsStack } from "./parts";
 
-export default function MediaTab({ profile, setProfile }: { profile: Profile; setProfile: (p: Profile) => void }) {
-  const supabase = createClientComponentClient();
+const MAX_BYTES = 10 * 1024 * 1024;
 
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(profile.avatar_url || null);
-  const [bannerPreview, setBannerPreview] = useState<string | null>(profile.banner_url || null);
+type Kind = "avatar" | "banner";
 
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-  const bannerInputRef = useRef<HTMLInputElement>(null);
+const SPEC: Record<Kind, { bucket: string; width: number; height: number; field: "avatar_url" | "banner_url"; noun: string; hint: string }> = {
+  avatar: { bucket: "avatars", width: 512, height: 512, field: "avatar_url", noun: "profile photo", hint: "Square, at least 512 by 512. Cropped to a square and saved as WebP." },
+  banner: { bucket: "banners", width: 1920, height: 600, field: "banner_url", noun: "banner", hint: "At least 1920 by 600. Cropped to fit and saved as WebP." },
+};
 
-  const [savingAvatar, setSavingAvatar] = useState(false);
-  const [savingBanner, setSavingBanner] = useState(false);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // Client-side image compression and resizing logic
-  const processImage = (file: File, width: number, height: number): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = (event) => {
-        const img = new Image();
-        img.src = event.target?.result as string;
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          if (!ctx) return reject("Canvas context not available");
-
-          // Calculate cropping to center the image if aspect ratio doesn't match
-          const targetRatio = width / height;
-          const imgRatio = img.width / img.height;
-          
-          let drawWidth = img.width;
-          let drawHeight = img.height;
-          let offsetX = 0;
-          let offsetY = 0;
-
-          if (imgRatio > targetRatio) {
-            drawWidth = img.height * targetRatio;
-            offsetX = (img.width - drawWidth) / 2;
-          } else {
-            drawHeight = img.width / targetRatio;
-            offsetY = (img.height - drawHeight) / 2;
-          }
-
-          ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight, 0, 0, width, height);
-
-          canvas.toBlob(
-            (blob) => {
-              if (blob) resolve(blob);
-              else reject("Failed to compress image");
-            },
-            "image/webp",
-            0.85 // quality
-          );
-        };
-        img.onerror = () => reject("Failed to load image");
+/** Crops the image to the target ratio from its centre, scales it and encodes WebP at 0.85. */
+function processImage(file: File, width: number, height: number): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Couldn't read the image."));
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("This file isn't an image the browser can open."));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Couldn't process the image."));
+          return;
+        }
+        const targetRatio = width / height;
+        const imgRatio = img.width / img.height;
+        let drawWidth = img.width;
+        let drawHeight = img.height;
+        let offsetX = 0;
+        let offsetY = 0;
+        if (imgRatio > targetRatio) {
+          drawWidth = img.height * targetRatio;
+          offsetX = (img.width - drawWidth) / 2;
+        } else {
+          drawHeight = img.width / targetRatio;
+          offsetY = (img.height - drawHeight) / 2;
+        }
+        ctx.drawImage(img, offsetX, offsetY, drawWidth, drawHeight, 0, 0, width, height);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't compress the image."))), "image/webp", 0.85);
       };
-    });
-  };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'avatar' | 'banner') => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+/**
+ * Media: the profile photo and the banner, each in its own panel. Choosing a file shows it
+ * in place and makes that panel's Save changes primary; saving crops, compresses and uploads
+ * it over the person's one file. Remove sits last as red words, with a confirm.
+ */
+export default function MediaTab({ profile, onSaved }: { profile: Profile; onSaved: (next: Profile) => void }) {
+  return (
+    <SettingsStack>
+      <ImageSection
+        kind="avatar"
+        title="Profile photo"
+        profile={profile}
+        onSaved={onSaved}
+        summary={profile.avatar_url ? "Your photo shows on your profile, in chats and circles." : "No photo; your initials show instead."}
+      />
+      <ImageSection
+        kind="banner"
+        title="Banner"
+        profile={profile}
+        onSaved={onSaved}
+        summary={profile.banner_url ? "Your image fills the band above your name." : "No banner; a plain grey band shows instead."}
+      />
+    </SettingsStack>
+  );
+}
 
-    if (file.size > 10 * 1024 * 1024) {
-      setError("File is too large. Please select an image under 10MB.");
+function ImageSection({
+  kind,
+  title,
+  summary,
+  profile,
+  onSaved,
+}: {
+  kind: Kind;
+  title: string;
+  summary: string;
+  profile: Profile;
+  onSaved: (next: Profile) => void;
+}) {
+  const spec = SPEC[kind];
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const current = profile[spec.field] ?? null;
+
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  // The chosen file's preview lives only until it is saved or discarded
+  useEffect(() => {
+    if (!file) {
+      setPreview(null);
       return;
     }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
-    const setSaving = type === 'avatar' ? setSavingAvatar : setSavingBanner;
+  const shown = preview ?? current;
+  const dirty = Boolean(file);
+
+  const choose = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = e.target.files?.[0];
+    e.target.value = "";
+    if (!next) return;
+    setSaveError(null);
+    if (!next.type.startsWith("image/")) {
+      setFieldError("Choose an image file: JPG, PNG or WebP.");
+      return;
+    }
+    if (next.size > MAX_BYTES) {
+      setFieldError(`This image is ${formatBytes(next.size)}. The limit is 10 MB.`);
+      return;
+    }
+    setFieldError(null);
+    setFile(next);
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!file || saving) return;
     setSaving(true);
-    setError(null);
-    setSuccess(null);
-
+    setSaveError(null);
     try {
-      // 1. Process image
-      const width = type === 'avatar' ? 512 : 1920;
-      const height = type === 'avatar' ? 512 : 600;
-      const webpBlob = await processImage(file, width, height);
-      
-      // We overwrite the exact file for this user
-      const fileName = `${profile.id}.webp`;
-      const bucket = type === 'avatar' ? 'avatars' : 'banners';
-
-      // 2. Upload to storage (upsert)
-      const { error: uploadError } = await supabase.storage
-        .from(bucket)
-        .upload(fileName, webpBlob, {
-          cacheControl: '3600',
-          upsert: true,
-          contentType: 'image/webp'
-        });
-
+      const blob = await processImage(file, spec.width, spec.height);
+      const path = `${profile.id}.webp`;
+      const { error: uploadError } = await supabase.storage.from(spec.bucket).upload(path, blob, {
+        cacheControl: "3600",
+        upsert: true,
+        contentType: "image/webp",
+      });
       if (uploadError) throw uploadError;
-
-      // 3. Get public URL (append timestamp to bust cache locally)
-      const { data } = supabase.storage.from(bucket).getPublicUrl(fileName);
-      const urlWithCacheBust = `${data.publicUrl}?t=${new Date().getTime()}`;
-
-      // 4. Update profile record
-      const updateField = type === 'avatar' ? { avatar_url: urlWithCacheBust } : { banner_url: urlWithCacheBust };
-      const { error: updateError } = await supabase.from('profiles').update(updateField).eq('id', profile.id);
-      
+      const { data } = supabase.storage.from(spec.bucket).getPublicUrl(path);
+      // A fresh query string so the browser drops the old image
+      const url = `${data.publicUrl}${data.publicUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
+      const { error: updateError } = await supabase.from("profiles").update({ [spec.field]: url }).eq("id", profile.id);
       if (updateError) throw updateError;
-
-      // 5. Update UI
-      if (type === 'avatar') {
-        setAvatarPreview(urlWithCacheBust);
-        setProfile({ ...profile, avatar_url: urlWithCacheBust });
-      } else {
-        setBannerPreview(urlWithCacheBust);
-        setProfile({ ...profile, banner_url: urlWithCacheBust });
-      }
-      
-      setSuccess(`${type === 'avatar' ? 'Avatar' : 'Banner'} updated successfully!`);
-    } catch (err: any) {
-      setError(err.message || "Failed to process image.");
+      setFile(null);
+      onSaved({ ...profile, [spec.field]: url });
+      toast(`Saved your ${spec.noun}.`);
+    } catch (err) {
+      // A failed save keeps the chosen image so it can be tried again
+      setSaveError(`Couldn't save. ${err instanceof Error ? err.message : "Try again."}`);
     } finally {
       setSaving(false);
-      // Reset input
-      if (e.target) e.target.value = '';
     }
   };
 
-  const handleDelete = async (type: 'avatar' | 'banner') => {
-    setError(null);
-    setSuccess(null);
-    
-    try {
-      const bucket = type === 'avatar' ? 'avatars' : 'banners';
-      const fileName = `${profile.id}.webp`;
-
-      // 1. Delete from storage
-      await supabase.storage.from(bucket).remove([fileName]);
-
-      // 2. Update profile
-      const updateField = type === 'avatar' ? { avatar_url: null } : { banner_url: null };
-      const { error: updateError } = await supabase.from('profiles').update(updateField).eq('id', profile.id);
-      if (updateError) throw updateError;
-
-      // 3. Update UI
-      if (type === 'avatar') {
-        setAvatarPreview(null);
-        setProfile({ ...profile, avatar_url: undefined });
-      } else {
-        setBannerPreview(null);
-        setProfile({ ...profile, banner_url: undefined });
-      }
-
-      setSuccess(`${type === 'avatar' ? 'Avatar' : 'Banner'} removed.`);
-    } catch (err: any) {
-      setError(err.message || "Failed to delete image.");
+  const remove = async () => {
+    setRemoving(true);
+    await supabase.storage.from(spec.bucket).remove([`${profile.id}.webp`]);
+    const { error } = await supabase.from("profiles").update({ [spec.field]: null }).eq("id", profile.id);
+    setRemoving(false);
+    setConfirming(false);
+    if (error) {
+      toast.error(`Couldn't remove your ${spec.noun}.`);
+      return;
     }
+    onSaved({ ...profile, [spec.field]: undefined });
+    toast(`Removed your ${spec.noun}.`);
   };
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">Media Assets</h2>
-        <p className="text-sm text-[var(--fg-muted)]">Manage your visual identity. Images are automatically optimized and compressed.</p>
-      </div>
-
-      {error && (
-        <div className="rounded-lg bg-[var(--error-muted)] border border-[var(--error-border)] p-4 text-sm text-[var(--error)] font-medium">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="rounded-lg bg-[var(--success-muted)] border border-[var(--success-border)] p-4 text-sm text-[var(--success)] font-medium flex items-center gap-2">
-          <CheckCircle2 size={16} /> {success}
-        </div>
-      )}
-
-      {/* Avatar Section */}
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
-        <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Profile Avatar</h3>
-        
-        <div className="flex flex-col sm:flex-row items-center gap-6">
-          <div className="relative h-28 w-28 rounded-2xl overflow-hidden border-4 border-[var(--bg-subtle)] bg-[var(--bg-base)] flex items-center justify-center shrink-0">
-            {avatarPreview ? (
-              <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
-            ) : (
-              <span className="text-3xl font-bold text-[var(--accent)]">{profile.name.substring(0,2).toUpperCase()}</span>
-            )}
-          </div>
-          
-          <div className="flex-1 space-y-4">
-            <p className="text-xs text-[var(--fg-muted)]">
-              Recommended: Minimum 512x512px. Images will be automatically cropped to a square and converted to WebP.
+    <SettingsSection title={title} summary={summary}>
+      <form onSubmit={save} noValidate>
+        <div className={kind === "avatar" ? "flex flex-wrap items-center gap-4" : "space-y-4"}>
+          {kind === "avatar" ? (
+            <Avatar name={profile.name} src={shown} size={96} />
+          ) : (
+            <Banner src={shown} className="h-30 overflow-hidden rounded-[var(--radius-inner)] bg-[var(--ground)]" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p id={`${inputId}-label`} className="mb-2 text-sm font-medium text-[var(--text)]">
+              {kind === "avatar" ? "Photo" : "Banner image"}
             </p>
-            <div className="flex items-center gap-3">
-              <input 
-                type="file" accept="image/*" className="hidden" ref={avatarInputRef}
-                onChange={(e) => handleUpload(e, 'avatar')}
-              />
-              <button 
-                onClick={() => avatarInputRef.current?.click()}
-                disabled={savingAvatar}
-                className="flex items-center gap-2 text-xs font-bold text-[var(--accent-fg)] bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
+            {/* The button is the control; the native input stays out of the tab order */}
+            <input ref={inputRef} type="file" accept="image/*" tabIndex={-1} aria-hidden="true" className="sr-only" onChange={choose} />
+            <div className="flex flex-wrap items-center gap-x-3">
+              <Button
+                variant="secondary"
+                onClick={() => inputRef.current?.click()}
+                disabled={saving}
+                aria-describedby={`${inputId}-label ${inputId}-hint${fieldError ? ` ${inputId}-error` : ""}`}
               >
-                {savingAvatar ? "Processing..." : <><UploadCloud size={14} /> Replace Image</>}
-              </button>
-              
-              {avatarPreview && (
-                <button 
-                  onClick={() => handleDelete('avatar')}
-                  disabled={savingAvatar}
-                  className="flex items-center gap-2 text-xs font-bold text-[var(--error)] bg-[var(--error-muted)] hover:bg-[var(--error-muted)] px-4 py-2 rounded-lg transition-colors border border-[var(--error-border)] disabled:opacity-50"
-                >
-                  <Trash2 size={14} /> Remove
-                </button>
-              )}
+                {shown ? "Choose another" : "Choose image"}
+              </Button>
+              {file ? (
+                <Button variant="text" onClick={() => setFile(null)} disabled={saving}>
+                  Discard
+                </Button>
+              ) : null}
             </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Banner Section */}
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
-        <h3 className="text-sm font-bold text-[var(--fg-default)] mb-4">Profile Banner</h3>
-        
-        <div className="flex flex-col gap-6">
-          <div className="relative w-full h-32 rounded-xl overflow-hidden border-2 border-[var(--bg-subtle)] bg-[var(--bg-base)] flex items-center justify-center">
-            {bannerPreview ? (
-              <img src={bannerPreview} alt="Banner" className="h-full w-full object-cover" />
-            ) : (
-              <ImageIcon size={32} className="text-[var(--fg-muted)]" />
-            )}
-          </div>
-          
-          <div className="flex-1 space-y-4">
-            <p className="text-xs text-[var(--fg-muted)]">
-              Recommended: 1920x600px. Images will be automatically cropped and converted to WebP.
+            <p id={`${inputId}-hint`} className="mt-1 text-xs text-[var(--muted)]">
+              {file ? `${file.name}, ${formatBytes(file.size)}. Not saved yet.` : spec.hint}
             </p>
-            <div className="flex items-center gap-3">
-              <input 
-                type="file" accept="image/*" className="hidden" ref={bannerInputRef}
-                onChange={(e) => handleUpload(e, 'banner')}
-              />
-              <button 
-                onClick={() => bannerInputRef.current?.click()}
-                disabled={savingBanner}
-                className="flex items-center gap-2 text-xs font-bold text-[var(--accent-fg)] bg-[var(--accent)] hover:opacity-90 px-4 py-2 rounded-lg transition-colors disabled:opacity-50"
-              >
-                {savingBanner ? "Processing..." : <><UploadCloud size={14} /> Replace Banner</>}
-              </button>
-              
-              {bannerPreview && (
-                <button 
-                  onClick={() => handleDelete('banner')}
-                  disabled={savingBanner}
-                  className="flex items-center gap-2 text-xs font-bold text-[var(--error)] bg-[var(--error-muted)] hover:bg-[var(--error-muted)] px-4 py-2 rounded-lg transition-colors border border-[var(--error-border)] disabled:opacity-50"
-                >
-                  <Trash2 size={14} /> Remove
-                </button>
-              )}
-            </div>
+            <FieldError id={`${inputId}-error`}>{fieldError}</FieldError>
           </div>
         </div>
-      </div>
 
-    </div>
+        <SaveBar
+          dirty={dirty}
+          saving={saving}
+          error={saveError}
+          leading={
+            current && !file ? (
+              <Button variant="danger-ghost" onClick={() => setConfirming(true)}>
+                Remove {spec.noun}
+              </Button>
+            ) : null
+          }
+        />
+      </form>
+
+      <ConfirmDialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => void remove()}
+        loading={removing}
+        title={`Remove ${profile.name}'s ${spec.noun}?`}
+        description={kind === "avatar" ? "Your initials show in its place until you add another." : "A plain grey band shows in its place until you add another."}
+        confirmLabel="Remove"
+      />
+    </SettingsSection>
   );
 }

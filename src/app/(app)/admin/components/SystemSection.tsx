@@ -1,238 +1,231 @@
-import { useMemo, useState, useEffect } from "react";
-import { HardDrive, Database, Server, Activity, ShieldAlert, Wrench, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { formatDateTime } from "@/lib/utils";
-import type { ResourceItem, ExamPaper, AdminAuditLog } from "@/lib/types";
-import { createClientComponentClient } from "@/lib/supabase";
+"use client";
+
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, Skeleton } from "@/components/ui/Feedback";
+import { Missing, Panel, ProgressBar, ViewAll } from "@/components/ui/Kit";
+import { isDemoMode, supabase } from "@/lib/supabase";
+import type { ExamPaper, ResourceItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { STORAGE_LIMIT, STORAGE_LIMIT_LABEL, int, plural, sizeText, tabHref, useSource, type LogAction, type Source } from "./adminData";
+import { RowCardsSkeleton, SourceError } from "./shared";
 
 interface SystemProps {
-  resources: ResourceItem[];
-  papers: ExamPaper[];
-  auditLogs: AdminAuditLog[];
+  resources: Source<ResourceItem[]>;
+  papers: Source<ExamPaper[]>;
+  logAdminAction: LogAction;
 }
 
-export default function SystemSection({ resources, papers, auditLogs }: SystemProps) {
-  const supabase = createClientComponentClient();
-  const [orphans, setOrphans] = useState<any[]>([]);
+/** A sign-in account with no profile row, from the get_orphan_users RPC. */
+interface Orphan {
+  id: string;
+  email?: string | null;
+  created_at?: string | null;
+  raw_user_meta_data?: { name?: string; rollNo?: string; roll_no?: string } | null;
+}
+
+const loadOrphans = async (): Promise<Orphan[]> => {
+  const { data, error } = await supabase.rpc("get_orphan_users");
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) ? (data as Orphan[]) : [];
+};
+
+/**
+ * System: how much storage is used, is the database reachable, and are there sign-in accounts
+ * without a profile (the repair tool the System tab has always had).
+ */
+export default function SystemSection({ resources, papers, logAdminAction }: SystemProps) {
+  return (
+    <div className="grid grid-cols-12 gap-4">
+      <StoragePanel resources={resources} papers={papers} className="col-span-12 @min-[900px]:col-span-8" detailed />
+      <ServicePanel resources={resources} papers={papers} className="col-span-12 @min-[900px]:col-span-4" />
+      <RepairPanel logAdminAction={logAdminAction} className="col-span-12" />
+    </div>
+  );
+}
+
+/* ─── Storage: the bar at its true ratio, labelled at both ends ─────────────── */
+
+export function StoragePanel({
+  resources,
+  papers,
+  className,
+  detailed,
+}: {
+  resources: Source<ResourceItem[]>;
+  papers: Source<ExamPaper[]>;
+  className?: string;
+  /** The System tab adds the Vault and past-paper split; the Folders tab links here instead. */
+  detailed?: boolean;
+}) {
+  const totals = useMemo(() => {
+    if (!resources.data || !papers.data) return null;
+    const vault = resources.data.reduce((sum, row) => sum + (Number(row.file_size) || 0), 0);
+    const exams = papers.data.reduce((sum, row) => sum + (Number(row.file_size) || 0), 0);
+    return { vault, exams, total: vault + exams, files: resources.data.length, papers: papers.data.length };
+  }, [resources.data, papers.data]);
+
+  const failed = resources.error || papers.error;
+  return (
+    <Panel
+      title="Storage"
+      titleId={detailed ? "admin-storage" : "admin-storage-summary"}
+      action={detailed ? undefined : <ViewAll href={tabHref("system")}>System</ViewAll>}
+      className={className}
+    >
+      {failed ? (
+        <SourceError
+          source={{
+            error: true,
+            loading: false,
+            updatedAt: resources.updatedAt ?? papers.updatedAt,
+            retry: () => {
+              if (resources.error) resources.retry();
+              if (papers.error) papers.retry();
+            },
+          }}
+          what="storage"
+          className="mb-3"
+        />
+      ) : null}
+
+      {!totals && !failed ? (
+        <div role="status" aria-label="Loading storage">
+          <Skeleton className="h-10 w-28" />
+          <Skeleton className="mt-3 h-1" />
+          <div className="mt-1.5 flex justify-between">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="h-3 w-10" />
+          </div>
+        </div>
+      ) : null}
+
+      {totals ? (
+        <>
+          <p className="text-kpi">
+            {sizeText(totals.total).split(" ")[0]}
+            <span className="ml-1 text-sm text-[var(--muted)]">{sizeText(totals.total).split(" ")[1]}</span>
+          </p>
+          <ProgressBar
+            value={totals.total}
+            max={STORAGE_LIMIT}
+            label={`${sizeText(totals.total)} of ${STORAGE_LIMIT_LABEL} used`}
+            startLabel={`${sizeText(totals.total)} used`}
+            endLabel={STORAGE_LIMIT_LABEL}
+            className="mt-3"
+          />
+          {detailed ? (
+            <dl className="mt-5">
+              <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
+                <dt className="text-sm text-[var(--text)]">
+                  Vault files <span className="text-[var(--muted)] tabular">{`${int(totals.files)}`}</span>
+                </dt>
+                <dd className="text-sm tabular text-[var(--text)]">{sizeText(totals.vault)}</dd>
+              </div>
+              <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
+                <dt className="text-sm text-[var(--text)]">
+                  Past papers <span className="text-[var(--muted)] tabular">{`${int(totals.papers)}`}</span>
+                </dt>
+                <dd className="text-sm tabular text-[var(--text)]">{sizeText(totals.exams)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="mt-4 text-xs text-[var(--muted)]">{`${plural(totals.files, "Vault file")} and ${plural(totals.papers, "past paper")}.`}</p>
+          )}
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
+/* ─── Service: what we actually know about the connection ──────────────────── */
+
+function ServicePanel({ resources, papers, className }: { resources: Source<ResourceItem[]>; papers: Source<ExamPaper[]>; className?: string }) {
+  const reached = Boolean(resources.data || papers.data);
+  const failed = resources.error && papers.error;
+  const loading = !reached && !failed;
+  return (
+    <Panel title="Service" titleId="admin-service" className={className}>
+      <dl>
+        <div className="flex min-h-12 items-center justify-between gap-3">
+          <dt className="text-sm text-[var(--text)]">Database</dt>
+          <dd className="text-sm text-[var(--muted)]">
+            {isDemoMode ? "Not connected" : loading ? <Skeleton className="h-3.5 w-20" /> : failed ? <span className="text-[var(--negative)]">Not reachable</span> : "Connected"}
+          </dd>
+        </div>
+        <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
+          <dt className="text-sm text-[var(--text)]">Storage limit</dt>
+          <dd className="text-sm tabular text-[var(--muted)]">{STORAGE_LIMIT_LABEL}</dd>
+        </div>
+        <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
+          <dt className="text-sm text-[var(--text)]">Largest upload</dt>
+          <dd className="text-sm tabular text-[var(--muted)]">50 MB</dd>
+        </div>
+      </dl>
+    </Panel>
+  );
+}
+
+/* ─── Account repair: sign-in accounts with no profile row ──────────────────── */
+
+function RepairPanel({ logAdminAction, className }: { logAdminAction: LogAction; className?: string }) {
+  const orphans = useSource(true, loadOrphans);
   const [repairing, setRepairing] = useState<string | null>(null);
 
-  const fetchOrphans = async () => {
-    const { data } = await supabase.rpc('get_orphan_users');
-    if (data) setOrphans(data);
-  };
-
-  useEffect(() => {
-    fetchOrphans();
-  }, []);
-
-  const handleRepair = async (userId: string) => {
-    setRepairing(userId);
-    const { error } = await supabase.rpc('repair_user', { target_user_id: userId });
-    if (!error) {
-      alert("User repaired successfully!");
-      fetchOrphans();
-    } else {
-      alert("Failed to repair user: " + error.message);
-    }
+  const repair = async (orphan: Orphan) => {
+    const label = orphan.email || orphan.raw_user_meta_data?.name || "this account";
+    setRepairing(orphan.id);
+    const { error } = await supabase.rpc("repair_user", { target_user_id: orphan.id });
     setRepairing(null);
+    if (error) {
+      toast.error(`Couldn't repair ${label}.`, { description: error.message });
+      return;
+    }
+    orphans.set((current) => current.filter((candidate) => candidate.id !== orphan.id));
+    toast(`Repaired the profile for ${label}.`);
+    await logAdminAction("repair_user", "user", orphan.id, { email: orphan.email ?? "", name: orphan.raw_user_meta_data?.name ?? "" });
   };
 
-  const storageMetrics = useMemo(() => {
-    const resourceBytes = resources.reduce((acc, r) => acc + (r.file_size || 0), 0);
-    const paperBytes = papers.reduce((acc, p) => acc + (p.file_size || 0), 0);
-    const totalBytes = resourceBytes + paperBytes;
-    
-    // Assume 5GB limit for free tier
-    const storageLimitBytes = 5 * 1024 * 1024 * 1024;
-    const percentage = Math.min((totalBytes / storageLimitBytes) * 100, 100);
-    
-    return {
-      total: (totalBytes / (1024 * 1024)).toFixed(1), // MB
-      resources: (resourceBytes / (1024 * 1024)).toFixed(1),
-      papers: (paperBytes / (1024 * 1024)).toFixed(1),
-      percentage: percentage.toFixed(1)
-    };
-  }, [resources, papers]);
-
+  const list = orphans.data;
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold tracking-tight text-[var(--fg-default)] mb-1">System Health</h2>
-        <p className="text-sm text-[var(--fg-muted)]">Platform infrastructure, storage limits, and security logs.</p>
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-6">
-        {/* Storage Usage */}
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6 md:col-span-2">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--mod-hub)]/10 border border-[var(--mod-hub)]/25 text-[var(--mod-hub)]">
-              <HardDrive size={20} />
-            </div>
-            <div>
-              <h3 className="font-bold text-[var(--fg-default)]">Storage Usage</h3>
-              <p className="text-xs text-[var(--fg-muted)]">File uploads vs 5GB Limit</p>
-            </div>
-          </div>
-          
-          <div className="mb-4">
-            <div className="flex justify-between text-sm mb-2">
-              <span className="font-bold text-[var(--fg-default)]">{storageMetrics.total} MB Used</span>
-              <span className="text-[var(--fg-muted)]">5000 MB</span>
-            </div>
-            <div className="h-2.5 w-full bg-[var(--bg-base)] rounded-full overflow-hidden border border-[var(--border-default)]">
-              <div 
-                className="h-full bg-[var(--mod-hub)] rounded-full transition-all duration-1000" 
-                style={{ width: `${storageMetrics.percentage}%` }} 
-              />
-            </div>
-            <div className="mt-4 flex gap-6 text-xs">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-[var(--mod-hub)]" />
-                <span className="text-[var(--fg-muted)]">Vault: {storageMetrics.resources} MB</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-[var(--mod-hub)]" />
-                <span className="text-[var(--fg-muted)]">Archive: {storageMetrics.papers} MB</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Database Health */}
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--success-muted)] border border-[var(--success-border)] text-[var(--success)]">
-              <Database size={20} />
-            </div>
-            <div>
-              <h3 className="font-bold text-[var(--fg-default)]">Supabase Status</h3>
-              <p className="text-xs text-[var(--fg-muted)]">Connection active</p>
-            </div>
-          </div>
-          
-          <div className="space-y-4 text-sm">
-            <div className="flex justify-between items-center py-2 border-b border-[var(--border-default)]">
-              <span className="text-[var(--fg-muted)]">API Status</span>
-              <span className="flex items-center gap-1.5 text-[var(--success)] font-bold">
-                <div className="w-2 h-2 rounded-full bg-[var(--success)] animate-pulse" /> Online
-              </span>
-            </div>
-            <div className="flex justify-between items-center py-2 border-b border-[var(--border-default)]">
-              <span className="text-[var(--fg-muted)]">Postgres</span>
-              <span className="text-[var(--fg-default)] font-medium">v15.1</span>
-            </div>
-            <div className="flex justify-between items-center py-2">
-              <span className="text-[var(--fg-muted)]">Latency</span>
-              <span className="text-[var(--fg-default)] font-medium">~24ms</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* User Repair Tools */}
-      <div>
-        <div className="flex items-center gap-3 mb-4 mt-8">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--mod-archive)]/10 border border-[var(--mod-archive)]/25 text-[var(--mod-archive)]">
-            <Wrench size={16} />
-          </div>
-          <h3 className="font-bold text-[var(--fg-default)]">User Repair Tools</h3>
-        </div>
-        
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-hidden p-6">
-          <h4 className="text-sm font-bold text-[var(--fg-default)] mb-2">Orphaned Users (Missing Profile)</h4>
-          <p className="text-xs text-[var(--fg-muted)] mb-4">
-            These users exist in the authentication system but lack a profile record. They cannot log in properly.
-          </p>
-          
-          {orphans.length === 0 ? (
-            <div className="flex items-center gap-2 text-[var(--success)] text-sm bg-[var(--success-muted)] p-4 rounded-lg border border-[var(--success-border)]">
-              <CheckCircle2 size={16} />
-              <span className="font-bold">System Healthy: No orphaned users found.</span>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {orphans.map((orphan) => (
-                <div key={orphan.id} className="flex items-center justify-between bg-[var(--bg-base)] border border-[var(--border-default)] p-4 rounded-lg">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle size={14} className="text-[var(--mod-archive)]" />
-                      <span className="font-bold text-[var(--fg-default)] text-sm">{orphan.email}</span>
-                    </div>
-                    <div className="text-xs text-[var(--fg-muted)] mt-1">ID: {orphan.id}</div>
-                    <div className="text-xs text-[var(--fg-muted)] mt-1">
-                      Meta: {orphan.raw_user_meta_data?.name} ({orphan.raw_user_meta_data?.rollNo})
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleRepair(orphan.id)}
-                    disabled={repairing === orphan.id}
-                    className="rounded bg-[var(--mod-archive)]/15 text-[var(--mod-archive)] border border-[var(--mod-archive)]/25 px-4 py-2 text-xs font-bold hover:bg-[var(--mod-archive)]/20 disabled:opacity-50 transition-colors"
-                  >
-                    {repairing === orphan.id ? "Repairing..." : "Repair Profile"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Security Logs */}
-      <div className="mt-8">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--error-muted)] border border-[var(--error-border)] text-[var(--error)]">
-            <ShieldAlert size={16} />
-          </div>
-          <h3 className="font-bold text-[var(--fg-default)]">System Audit Logs</h3>
-        </div>
-        
-        <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-hidden">
-          {auditLogs.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-sm text-[var(--fg-muted)]">No audit records found in the database.</p>
-            </div>
-          ) : (
-            <div className="max-h-[500px] overflow-y-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-[var(--bg-subtle)] shadow-sm">
-                  <tr className="border-b border-[var(--border-default)] text-xs font-bold text-[var(--fg-muted)]">
-                    <th className="px-5 py-3">Timestamp</th>
-                    <th className="px-5 py-3">Admin</th>
-                    <th className="px-5 py-3">Action</th>
-                    <th className="px-5 py-3">Target Type</th>
-                    <th className="px-5 py-3">Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-default)]">
-                  {auditLogs.map((log) => (
-                    <tr key={log.id} className="hover:bg-[var(--bg-subtle)]/50 transition-colors">
-                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)] whitespace-nowrap">
-                        {formatDateTime(log.created_at)}
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className="font-bold text-[var(--fg-default)]">{log.admin?.name || "System"}</span>
-                        <span className="block text-xs text-[var(--fg-muted)] mt-0.5">{log.admin_id?.slice(0, 8) || "auto"}...</span>
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className="rounded bg-[var(--bg-base)] border border-[var(--border-default)] px-2 py-1 text-xs font-bold text-[var(--accent)]">
-                          {log.action_type}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-xs text-[var(--fg-muted)]">
-                        {log.target_type}
-                      </td>
-                      <td className="px-5 py-3">
-                        <pre className="text-xs text-[var(--fg-muted)] bg-[var(--bg-base)] p-2 rounded border border-[var(--border-default)] max-w-xs overflow-x-auto">
-                          {log.details ? JSON.stringify(log.details, null, 2) : "{}"}
-                        </pre>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <Panel
+      title="Account repair"
+      titleId="admin-repair"
+      count={list && list.length ? list.length : undefined}
+      className={className}
+    >
+      <p className="text-body mb-3">Sign-in accounts that have no profile can&apos;t open ChemSAGE. Repair creates the missing profile from the sign-up details.</p>
+      <SourceError source={orphans} what="accounts without a profile" className="mb-3" />
+      {!list && !orphans.error ? <RowCardsSkeleton count={1} label="Loading accounts without a profile" disc={false} /> : null}
+      {list && !list.length ? <EmptyState title="Every sign-in account has a profile." /> : null}
+      {list && list.length ? (
+        <ul className="flex flex-col gap-2">
+          {list.map((orphan) => {
+            const meta = orphan.raw_user_meta_data;
+            const roll = meta?.rollNo || meta?.roll_no;
+            return (
+              <li key={orphan.id} className={cn("row-card pr-1", repairing === orphan.id && "opacity-50")}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-[var(--text)]">{orphan.email || <Missing label="No email" />}</span>
+                  <span className="block truncate text-xs text-[var(--muted)] tabular">
+                    {[meta?.name, roll].filter(Boolean).join(", ") || "No sign-up details"}
+                  </span>
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void repair(orphan)}
+                  loading={repairing === orphan.id}
+                  aria-label={`Repair the profile for ${orphan.email || meta?.name || "this account"}`}
+                >
+                  Repair
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </Panel>
   );
 }

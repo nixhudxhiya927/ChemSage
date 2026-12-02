@@ -1,6 +1,9 @@
 import { cn } from "@/lib/utils";
 
-/* ═══ Badge ══════════════════════════════════════════════════════════════════ */
+/* ═══ Badge: the sheet's status pill pairs ═══════════════════════════════════
+ * A pale tint with dark ink of the same hue, 20px tall, one per row.
+ * positive green, negative red (a failing fact only), warning amber, neutral grey.
+ */
 
 type BadgeVariant = "accent" | "success" | "warning" | "error" | "info" | "neutral";
 
@@ -11,63 +14,56 @@ interface BadgeProps {
   size?: "sm" | "md";
 }
 
-/*
- * Black and white: weight and outline carry meaning instead of hue.
- * Ink variants are dark outlines, neutral is grey, and only "error" is red.
- */
-const variantStyles: Record<BadgeVariant, string> = {
-  accent:  "border-[var(--fg-default)] text-[var(--fg-default)]",
-  success: "border-[var(--border-strong)] text-[var(--fg-default)]",
-  warning: "border-[var(--fg-default)] text-[var(--fg-default)]",
-  info:    "border-[var(--border-strong)] text-[var(--fg-default)]",
-  error:   "border-[var(--error-border)] text-[var(--error)]",
-  neutral: "border-[var(--border-default)] text-[var(--fg-muted)]",
+const variantClass: Record<BadgeVariant, string> = {
+  accent: "",
+  success: "pos",
+  warning: "warn",
+  info: "",
+  error: "neg",
+  neutral: "",
 };
 
-export function Badge({ children, variant = "neutral", className, size = "sm" }: BadgeProps) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1 whitespace-nowrap rounded-full border font-medium",
-        size === "sm" && "px-2 py-px text-xs leading-5",
-        size === "md" && "px-2.5 py-0.5 text-[0.8125rem] leading-5",
-        variantStyles[variant],
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
+export function Badge({ children, variant = "neutral", className }: BadgeProps) {
+  return <span className={cn("pill", variantClass[variant], className)}>{children}</span>;
 }
 
-/* ═══ Priority Badge ═════════════════════════════════════════════════════════ */
-
-const priorityVariant: Record<string, BadgeVariant> = {
-  High: "error",
-  Medium: "warning",
-  Low: "neutral",
-};
+/* ═══ Priority: printed only above normal, as words ══════════════════════════ */
 
 export function PriorityBadge({ priority }: { priority: string }) {
-  return <Badge variant={priorityVariant[priority] || "neutral"}>{priority}</Badge>;
+  if (priority !== "High") return null;
+  return <span className="text-xs font-medium text-[var(--text)]">High</span>;
 }
 
 /* ═══ Status Badge ═══════════════════════════════════════════════════════════ */
 
 const statusVariant: Record<string, BadgeVariant> = {
   Pending: "neutral",
-  "In Progress": "info",
-  Completed: "success",
-  active: "success",
+  "In Progress": "neutral",
+  Completed: "neutral",
+  active: "neutral",
+  pending: "warning",
   deleted: "error",
 };
 
+const statusLabel: Record<string, string> = {
+  Pending: "To do",
+  "In Progress": "In progress",
+  Completed: "Done",
+  active: "Active",
+  pending: "Waiting for approval",
+  deleted: "Deleted",
+};
+
 export function StatusBadge({ status }: { status: string }) {
-  return <Badge variant={statusVariant[status] || "neutral"}>{status}</Badge>;
+  return <Badge variant={statusVariant[status] || "neutral"}>{statusLabel[status] || status}</Badge>;
 }
 
 /* ═══ Count Badge ════════════════════════════════════════════════════════════ */
 
 export function CountBadge({ count, variant = "neutral" }: { count: number; variant?: BadgeVariant }) {
-  return <Badge variant={variant} size="sm" className="tabular">{count}</Badge>;
+  return (
+    <Badge variant={variant} className="tabular">
+      {count}
+    </Badge>
+  );
 }

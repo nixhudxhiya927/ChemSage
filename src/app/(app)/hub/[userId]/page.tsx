@@ -1,506 +1,660 @@
 "use client";
 
-import Link from "next/link";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCheck, Copy, FileText, Image as ImageIcon, Info, Link as LinkIcon, MoreVertical, Pencil, Trash2, Users2, X } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Copy, Info, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { ChatComposer, DaySeparator, bubbleShape, clockTime, dayLabel } from "@/components/chat/ChatParts";
+import { ChatComposer } from "@/components/chat/ChatParts";
 import { Avatar } from "@/components/ui/Avatar";
-import { InlineAlert, LoadingCard, LockedScreen } from "@/components/ui/Feedback";
-import { MessageDisplay } from "@/components/ui/MessageDisplay";
+import { Button, ButtonLink, IconButton } from "@/components/ui/Button";
+import { ErrorBlock } from "@/components/ui/Feedback";
+import { Missing } from "@/components/ui/Kit";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { courseShort } from "@/lib/labels";
 import { createClientComponentClient } from "@/lib/supabase";
-import type { ChatMessage, Profile, Room, ScheduleEntry } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import type { Profile, ResourceItem, Room, ScheduleEntry } from "@/lib/types";
+import { clockTime, formatBadge, timeAgo, timeShort } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
+import { GLOBAL_ROOM, deleteChatDescription, useHub } from "../HubContext";
+import {
+  Bar,
+  FloatingMenu,
+  SideLink,
+  SidePanel,
+  SideSection,
+  ThreadHeader,
+  ThreadHeaderSkeleton,
+  ThreadNotice,
+  ThreadView,
+  activeLabel,
+  menuAnchor,
+  type MenuAnchor,
+  type MenuItem,
+  type ThreadMessage,
+  type UnreadDivider,
+} from "../ThreadParts";
 
 const supabase = createClientComponentClient();
-const roundButton =
-  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]";
 
 export default function DirectMessagePage() {
-  const { userId: otherUserId } = useParams<{ userId: string }>();
+  const { userId } = useParams<{ userId: string }>();
+  // A fresh thread per person: scroll position, divider and drafts never leak between chats
+  return <DirectThread key={userId} otherUserId={userId} />;
+}
+
+interface Attachment {
+  id: string;
+  url: string;
+  title: string;
+  created_at: string;
+}
+
+/** Photos and links shared in the conversation, newest first. */
+function attachmentsOf(messages: ThreadMessage[]): Attachment[] {
+  const found: Attachment[] = [];
+  for (const message of messages) {
+    if (message.status) continue;
+    const photo = message.content.match(/!\[[^\]]*\]\(([^)\s]+)\)/)?.[1];
+    if (photo) {
+      found.push({ id: message.id, url: photo, title: "Photo", created_at: message.created_at });
+      continue;
+    }
+    const link = message.content.match(/https?:\/\/[^\s)]+/)?.[0];
+    if (link) {
+      let title = link;
+      try {
+        const parsed = new URL(link);
+        const last = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() ?? "");
+        title = last ? `${parsed.hostname}, ${last}` : parsed.hostname;
+      } catch {
+        // Keep the raw link as its title
+      }
+      found.push({ id: message.id, url: link, title, created_at: message.created_at });
+    }
+  }
+  return found.reverse().slice(0, 5);
+}
+
+function DirectThread({ otherUserId }: { otherUserId: string }) {
   const { profile } = useAuth();
+  const router = useRouter();
+  const { chats, markRead, setFavorite, deleteChat, countMessages } = useHub();
+
   const [otherUser, setOtherUser] = useState<Profile | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [status, setStatus] = useState<"loading" | "ready" | "missing" | "failed">("loading");
+  const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
+  const [loadKey, setLoadKey] = useState(0);
+  const [divider, setDivider] = useState<UnreadDivider | null>(null);
+  const [live, setLive] = useState(true);
+
   const [inputText, setInputText] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [syncing, setSyncing] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; message: ChatMessage } | null>(null);
+  const [composerError, setComposerError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ anchor: MenuAnchor; items: MenuItem[]; key: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ThreadMessage | null>(null);
+
+  const [showInfo, setShowInfo] = useState(false);
+  const [chatCount, setChatCount] = useState<number | null>(null);
+  const [deletingChat, setDeletingChat] = useState(false);
   const [mutualRooms, setMutualRooms] = useState<Room[]>([]);
   const [sharedClasses, setSharedClasses] = useState<ScheduleEntry[]>([]);
-  const [showInfo, setShowInfo] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [theirFiles, setTheirFiles] = useState<ResourceItem[]>([]);
+  const [contextState, setContextState] = useState<"loading" | "ready" | "error">("loading");
+  const [contextKey, setContextKey] = useState(0);
 
-  const roomId = profile?.id && otherUserId ? [profile.id, otherUserId].sort().join("-") : "";
+  const infoButtonRef = useRef<HTMLButtonElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const loadedRef = useRef(false);
 
+  const myId = profile?.id ?? "";
+  const isSelf = Boolean(myId) && myId === otherUserId;
+  const roomId = myId && otherUserId && !isSelf ? [myId, otherUserId].sort().join("-") : "";
+
+  /* The conversation: create the room on first contact, load messages, follow changes */
   useEffect(() => {
-    const close = () => setContextMenu(null);
-    window.addEventListener("click", close);
-    window.addEventListener("scroll", close, true);
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("scroll", close, true);
-    };
-  }, []);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  useEffect(() => {
-    if (!profile?.id || !otherUserId || !roomId) return;
+    if (!roomId) return;
     let mounted = true;
 
     const load = async () => {
-      setLoading(true);
-      setError(null);
-
-      const { data: userProfile } = await supabase.from("profiles").select("*").eq("id", otherUserId).single();
-      if (mounted) setOtherUser((userProfile as Profile) ?? null);
-      if (!userProfile) {
-        if (mounted) setLoading(false);
+      const { data: userProfile, error: profileError } = await supabase.from("profiles").select("*").eq("id", otherUserId).maybeSingle();
+      if (!mounted) return;
+      if (profileError) {
+        setLoadError(profileError.message);
+        setStatus("failed");
         return;
       }
+      if (!userProfile) {
+        setStatus("missing");
+        return;
+      }
+      setOtherUser(userProfile as Profile);
 
       // Create the room and both memberships on first contact (no-ops otherwise)
-      await supabase.from("rooms").insert({ id: roomId, name: `DM_${roomId}`, is_public: false, created_by: profile.id });
-      await supabase.from("room_members").insert({ room_id: roomId, user_id: profile.id });
+      await supabase.from("rooms").insert({ id: roomId, name: `DM_${roomId}`, is_public: false, created_by: myId });
+      await supabase.from("room_members").insert({ room_id: roomId, user_id: myId });
       await supabase.from("room_members").insert({ room_id: roomId, user_id: otherUserId });
 
-      const { data: msgs, error: msgError } = await supabase
+      // Read before marking read, so the thread can show where the unread messages start
+      const { data: membership } = await supabase.from("room_members").select("last_read_at").eq("room_id", roomId).eq("user_id", myId).maybeSingle();
+      const lastReadAt = (membership as { last_read_at?: string | null } | null)?.last_read_at ?? null;
+
+      const { data: rows, error: messagesError } = await supabase
         .from("messages")
         .select("*")
         .eq("room_id", roomId)
         .order("created_at", { ascending: true })
         .limit(120);
 
-      if (msgError) {
-        if (mounted) setError(msgError.message);
-      } else if (mounted) {
-        setMessages(Array.isArray(msgs) ? msgs : []);
+      if (!mounted) return;
+      if (messagesError) {
+        setLoadError(messagesError.message);
+        setStatus("ready");
+        return;
       }
 
-      // Context: circles and classes the two of you share
-      const { data: myRoomsData } = await supabase.from("room_members").select("room_id").eq("user_id", profile.id);
-      const { data: theirRoomsData } = await supabase.from("room_members").select("room_id").eq("user_id", otherUserId);
-      const theirRoomIds = (theirRoomsData || []).map((r) => r.room_id);
-      const mutualRoomIds = (myRoomsData || []).map((r) => r.room_id).filter((id) => id !== roomId && id !== "global" && theirRoomIds.includes(id));
-
-      if (mutualRoomIds.length > 0) {
-        const { data: mutuals } = await supabase.from("rooms").select("*").in("id", mutualRoomIds).eq("is_public", true);
-        if (mounted && mutuals) setMutualRooms(mutuals);
-      } else if (mounted) {
-        setMutualRooms([]);
-      }
-
-      const { data: mySchedule } = await supabase.from("schedule").select("*").eq("user_id", profile.id);
-      const { data: theirSchedule } = await supabase.from("schedule").select("*").eq("user_id", otherUserId);
-
-      if (mySchedule && theirSchedule && mounted) {
-        const seen = new Set<string>();
-        setSharedClasses(
-          mySchedule.filter((mine) => {
-            const key = `${mine.subject}|${mine.type}`;
-            if (seen.has(key)) return false;
-            const shared = theirSchedule.some((theirs) => theirs.subject === mine.subject && theirs.type === mine.type);
-            if (shared) seen.add(key);
-            return shared;
-          }),
-        );
-      }
-
-      if (mounted) setLoading(false);
+      const list = (Array.isArray(rows) ? rows : []) as ThreadMessage[];
+      // Sends still in flight survive a reload
+      setMessages((current) => [...list, ...current.filter((message) => message.status)]);
+      const since = lastReadAt ? new Date(lastReadAt).getTime() : 0;
+      const unread = list.filter((message) => message.sender_id !== myId && new Date(message.created_at).getTime() > since);
+      setDivider(unread.length ? { beforeId: unread[0].id, count: unread.length } : null);
+      setLoadError(null);
+      setLoadedAt(new Date().toISOString());
+      setStatus("ready");
+      loadedRef.current = true;
 
       // Opening the conversation marks it read
-      await supabase.from("room_members").update({ last_read_at: new Date().toISOString() }).eq("room_id", roomId).eq("user_id", profile.id);
+      markRead(roomId);
     };
 
     void load();
 
     // Clean up any stale channel (React Strict Mode / HMR)
     const channelName = `dm-${roomId}`;
-    const stale = supabase.getChannels().find((ch) => ch.topic === `realtime:${channelName}`);
+    const stale = supabase.getChannels().find((channel) => channel.topic === `realtime:${channelName}`);
     if (stale) supabase.removeChannel(stale);
 
     const channel = supabase
       .channel(channelName)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: `room_id=eq.${roomId}` }, (payload) => {
-        const row = payload.new as unknown as ChatMessage;
-        setMessages((current) => (current.some((item) => item.id === row.id) ? current : [...current, row]));
+        const row = payload.new as ThreadMessage;
+        setMessages((current) => (current.some((item) => item.id === row.id) ? current : [...current, { ...row, fresh: true }]));
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `room_id=eq.${roomId}` }, (payload) => {
-        const row = payload.new as unknown as ChatMessage;
-        setMessages((current) => current.map((item) => (item.id === row.id ? row : item)));
+        const row = payload.new as ThreadMessage;
+        setMessages((current) => current.map((item) => (item.id === row.id ? { ...item, ...row } : item)));
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages", filter: `room_id=eq.${roomId}` }, (payload) => {
         const deletedId = (payload.old as { id?: string } | null)?.id;
-        if (!deletedId) return;
-        setMessages((current) => current.filter((item) => item.id !== deletedId));
+        if (deletedId) setMessages((current) => current.filter((item) => item.id !== deletedId));
       })
-      .subscribe((status) => {
-        setSyncing(status !== "SUBSCRIBED");
+      .subscribe((state) => {
+        if (state === "SUBSCRIBED") setLive(true);
+        else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") setLive(false);
       });
 
     return () => {
       mounted = false;
       supabase.removeChannel(channel);
     };
-  }, [profile?.id, otherUserId, roomId]);
+  }, [roomId, otherUserId, myId, loadKey, markRead]);
 
-  const handleDeleteMessage = async (messageId: string) => {
-    if (!profile?.id) return;
+  /* Leaving the conversation counts what arrived while it was open as read */
+  useEffect(() => {
+    if (!roomId) return;
+    return () => {
+      if (loadedRef.current) markRead(roomId);
+    };
+  }, [roomId, markRead]);
 
-    const previousMessages = [...messages];
-    setMessages((current) => current.filter((msg) => msg.id !== messageId));
+  /* What the two of you share: circles, classes, and their files */
+  useEffect(() => {
+    if (!roomId) return;
+    let mounted = true;
 
-    const { error: deleteError } = await supabase.from("messages").delete().eq("id", messageId).eq("sender_id", profile.id);
-    if (deleteError) {
-      setError(deleteError.message);
-      setMessages(previousMessages);
-    }
-  };
+    const load = async () => {
+      const [mineResult, theirsResult, mySchedule, theirSchedule, files] = await Promise.all([
+        supabase.from("room_members").select("room_id").eq("user_id", myId),
+        supabase.from("room_members").select("room_id").eq("user_id", otherUserId),
+        supabase.from("schedule").select("*").eq("user_id", myId),
+        supabase.from("schedule").select("*").eq("user_id", otherUserId),
+        supabase.from("resources").select("*").eq("uploaded_by", otherUserId).order("created_at", { ascending: false }).limit(8),
+      ]);
+      if (!mounted) return;
+      if (mineResult.error || theirsResult.error) {
+        setContextState("error");
+        return;
+      }
 
-  const handleFileUpload = async (file: File) => {
-    if (!profile?.id || !roomId) return;
+      const theirRoomIds = new Set(((theirsResult.data ?? []) as Array<{ room_id: string }>).map((row) => row.room_id));
+      const mutualIds = ((mineResult.data ?? []) as Array<{ room_id: string }>).map((row) => row.room_id).filter((id) => id !== roomId && theirRoomIds.has(id));
+      let rooms: Room[] = [];
+      if (mutualIds.length > 0) {
+        const { data } = await supabase.from("rooms").select("*").in("id", mutualIds).eq("is_public", true);
+        rooms = ((data ?? []) as Room[]).sort((a, b) => Number(a.id === GLOBAL_ROOM) - Number(b.id === GLOBAL_ROOM) || a.name.localeCompare(b.name));
+      }
+      if (!mounted) return;
+      setMutualRooms(rooms);
 
-    if (!file.type.startsWith("image/")) {
-      setError("Only photos can be sent in chat. For PDFs and other files, upload to the Vault and share the link.");
-      return;
-    }
+      const mine = (mySchedule.data ?? []) as ScheduleEntry[];
+      const theirs = (theirSchedule.data ?? []) as ScheduleEntry[];
+      const seen = new Set<string>();
+      setSharedClasses(
+        mine.filter((entry) => {
+          const key = `${entry.subject}|${entry.type}`;
+          if (seen.has(key)) return false;
+          const shared = theirs.some((other) => other.subject === entry.subject && other.type === entry.type);
+          if (shared) seen.add(key);
+          return shared;
+        }),
+      );
 
-    setSending(true);
-    setError(null);
+      setTheirFiles(((files.data ?? []) as ResourceItem[]).filter((file) => file.status !== "deleted").slice(0, 5));
+      setContextState("ready");
+    };
 
-    const fileExt = file.name.split(".").pop();
-    const filePath = `${roomId}/${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
-    const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(filePath, file);
+    void load();
+    return () => {
+      mounted = false;
+    };
+  }, [roomId, myId, otherUserId, contextKey]);
 
-    if (uploadError) {
-      setError(uploadError.message);
-      setSending(false);
-      return;
-    }
+  /* Sending: the bubble shows at once; a failure keeps it with "Not sent. Retry" */
+  const sendText = useCallback(
+    async (text: string, retryOf?: ThreadMessage) => {
+      if (!roomId) return;
+      const clientKey = retryOf?.clientKey ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const optimistic: ThreadMessage = {
+        id: clientKey,
+        clientKey,
+        room_id: roomId,
+        sender_id: myId,
+        content: text,
+        is_anon: false,
+        created_at: new Date().toISOString(),
+        status: "sending",
+        fresh: true,
+      };
+      setMessages((current) => [...current.filter((message) => message.clientKey !== clientKey), optimistic]);
 
-    const { data: { publicUrl } } = supabase.storage.from("chat-attachments").getPublicUrl(filePath);
-    const { error: insertError } = await supabase.from("messages").insert({
-      room_id: roomId,
-      sender_id: profile.id,
-      content: `![image](${publicUrl})`,
-      is_anon: false,
-    });
-
-    if (insertError) setError(insertError.message);
-    setSending(false);
-  };
+      const { data, error } = await supabase.from("messages").insert({ room_id: roomId, sender_id: myId, content: text, is_anon: false }).select().single();
+      if (error || !data) {
+        setMessages((current) => current.map((message) => (message.clientKey === clientKey && message.status ? { ...message, status: "failed" } : message)));
+        return;
+      }
+      const stored = data as ThreadMessage;
+      setMessages((current) =>
+        current.some((message) => message.id === stored.id)
+          ? current.filter((message) => !(message.clientKey === clientKey && message.status))
+          : current.map((message) => (message.clientKey === clientKey && message.status ? { ...stored, clientKey, fresh: true } : message)),
+      );
+    },
+    [roomId, myId],
+  );
 
   const handleSubmit = async () => {
-    if (!inputText.trim() || !profile?.id || !roomId) return;
-    setSending(true);
-    setError(null);
+    const text = inputText.trim();
+    if (!text || !roomId) return;
+    setComposerError(null);
 
-    if (editingMessageId) {
-      const { error: updateError } = await supabase
-        .from("messages")
-        .update({ content: inputText.trim(), is_edited: true })
-        .eq("id", editingMessageId)
-        .eq("sender_id", profile.id);
-
-      if (updateError) setError(updateError.message);
-      else {
-        setInputText("");
-        setEditingMessageId(null);
+    if (editingId) {
+      const { error } = await supabase.from("messages").update({ content: text, is_edited: true }).eq("id", editingId).eq("sender_id", myId);
+      if (error) {
+        setComposerError("Couldn't save the edit. Your text is kept.");
+        return;
       }
-    } else {
-      const { error: insertError } = await supabase.from("messages").insert({
-        room_id: roomId,
-        sender_id: profile.id,
-        content: inputText.trim(),
-        is_anon: false,
-      });
-      if (insertError) setError(insertError.message);
-      else setInputText("");
+      setMessages((current) => current.map((message) => (message.id === editingId ? { ...message, content: text, is_edited: true } : message)));
+      setEditingId(null);
+      setInputText("");
+      return;
     }
-    setSending(false);
+
+    setInputText("");
+    await sendText(text);
   };
 
-  if (loading || !profile) return <LoadingCard title="Opening conversation…" />;
-  if (!otherUser) return <LockedScreen title="Person not found" description="This classmate doesn't exist, or their profile isn't visible to you." />;
+  const handleAttach = async (file: File) => {
+    if (!roomId) return;
+    if (!file.type.startsWith("image/")) {
+      setComposerError("Only photos can be sent here. Share PDFs and other files through the Vault.");
+      return;
+    }
+    setUploading(true);
+    setComposerError(null);
+    const extension = file.name.split(".").pop();
+    const path = `${roomId}/${Math.random().toString(36).substring(2, 15)}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from("chat-attachments").upload(path, file);
+    if (uploadError) {
+      setComposerError(`Couldn't send the photo. ${uploadError.message}`);
+      setUploading(false);
+      return;
+    }
+    const {
+      data: { publicUrl },
+    } = supabase.storage.from("chat-attachments").getPublicUrl(path);
+    setUploading(false);
+    await sendText(`![image](${publicUrl})`);
+  };
 
-  const firstName = otherUser.name.split(" ")[0];
-  const icebreakers = [
-    `Hey ${firstName}!`,
-    sharedClasses.length > 0 ? `Ready for ${sharedClasses[0].subject}?` : "How are your classes going?",
-    mutualRooms.length > 0 ? `Saw you in ${mutualRooms[0].name} too!` : "Want to study together sometime?",
-  ];
+  const removeMessage = async (message: ThreadMessage) => {
+    setPendingDelete(null);
+    if (message.status) {
+      setMessages((current) => current.filter((item) => item.clientKey !== message.clientKey));
+      return;
+    }
+    const previous = messages;
+    setMessages((current) => current.filter((item) => item.id !== message.id));
+    const { error } = await supabase.from("messages").delete().eq("id", message.id).eq("sender_id", myId);
+    if (error) {
+      setMessages(previous);
+      toast.error("Couldn't delete the message.");
+    }
+  };
 
-  // Links shared in this conversation (most recent five)
-  const attachments = messages
-    .filter((m) => m.content.includes("http"))
-    .map((m) => {
-      const url = m.content.match(/https?:\/\/[^\s)]+/)?.[0] || "";
-      return { id: m.id, url, title: decodeURIComponent(url.split("/").pop() || url), type: url.includes(".pdf") ? "pdf" : /\.(jpeg|jpg|gif|png|webp)$/i.test(url) ? "image" : "link" };
-    })
-    .filter((item) => item.url)
-    .slice(-5);
-
-  const openMenu = (event: React.MouseEvent, message: ChatMessage) => {
+  const openMenu = (message: ThreadMessage, event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
-    event.stopPropagation();
-    setContextMenu({ x: Math.min(event.clientX, window.innerWidth - 220), y: Math.min(event.clientY, window.innerHeight - 170), message });
+    const mine = message.sender_id === myId;
+    const items: MenuItem[] = [
+      {
+        label: "Copy",
+        icon: Copy,
+        onSelect: () => {
+          void navigator.clipboard.writeText(message.content).then(() => toast("Copied message."));
+        },
+      },
+    ];
+    if (mine && !message.status) {
+      items.push({
+        label: "Edit",
+        icon: Pencil,
+        onSelect: () => {
+          setEditingId(message.id);
+          setInputText(message.content);
+        },
+      });
+    }
+    if (mine) {
+      items.push({
+        label: message.status ? "Discard" : "Delete message",
+        icon: Trash2,
+        danger: true,
+        onSelect: () => (message.status ? void removeMessage(message) : setPendingDelete(message)),
+      });
+    }
+    setMenu({ anchor: menuAnchor(event, items.length), items, key: message.clientKey ?? message.id });
   };
+
+  const closeInfo = () => {
+    setShowInfo(false);
+    infoButtonRef.current?.focus();
+  };
+
+  const askDeleteChat = async () => {
+    setChatCount(await countMessages(roomId));
+  };
+
+  const confirmDeleteChat = async () => {
+    if (!otherUser) return;
+    setDeletingChat(true);
+    const failure = await deleteChat(roomId);
+    setDeletingChat(false);
+    if (failure) {
+      toast.error(`Couldn't delete the chat with ${otherUser.name}.`);
+      return;
+    }
+    setChatCount(null);
+    toast(`Deleted chat with ${otherUser.name}.`);
+    router.push("/hub");
+  };
+
+  /* Views that cannot show a thread */
+
+  if (isSelf) {
+    return (
+      <ThreadNotice
+        title="This is you."
+        body="Pick a classmate from People to start a chat."
+        action={
+          <ButtonLink href={`/profile/${myId}`} variant="secondary">
+            View your profile
+          </ButtonLink>
+        }
+      />
+    );
+  }
+  if (status === "missing") {
+    return (
+      <ThreadNotice
+        title="Person not found."
+        body="This classmate doesn't exist, or their profile isn't visible to you."
+        action={
+          <ButtonLink href="/hub" variant="secondary">
+            Back to chats
+          </ButtonLink>
+        }
+      />
+    );
+  }
+  if (status === "failed") {
+    return (
+      <ThreadNotice
+        title="Couldn't load this chat."
+        body={loadError ?? undefined}
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setStatus("loading");
+              setLoadKey((key) => key + 1);
+            }}
+          >
+            Retry
+          </Button>
+        }
+      />
+    );
+  }
+
+  const ready = status === "ready" && Boolean(otherUser) && Boolean(profile);
+  const entry = chats.find((chat) => chat.roomId === roomId);
+  const isFavorite = entry?.isFavorite ?? false;
+  const firstName = otherUser?.name.split(" ")[0] ?? "";
+  const subline = otherUser
+    ? [otherUser.roll_no, formatBadge(otherUser.programme, otherUser.batch_year), activeLabel(otherUser.last_active), live ? null : "live updates paused"]
+        .filter(Boolean)
+        .join(", ")
+    : "";
+
+  const roomForIcebreaker = mutualRooms.find((room) => room.id !== GLOBAL_ROOM);
+  const icebreakers = [
+    `Hi ${firstName}`,
+    sharedClasses.length > 0 ? `Ready for ${courseShort(sharedClasses[0].subject)}?` : "How are your classes going?",
+    roomForIcebreaker ? `Saw you in ${roomForIcebreaker.name} too` : "Want to study together sometime?",
+  ];
+  const attachments = attachmentsOf(messages);
+
+  const details: Array<[string, React.ReactNode]> = otherUser
+    ? [
+        ["Roll number", otherUser.roll_no || null],
+        ["Programme", otherUser.programme || null],
+        ["Batch", otherUser.batch_year ?? null],
+        ["Reputation", otherUser.reputation_score ?? null],
+        ["Last active", otherUser.last_active ? timeAgo(otherUser.last_active) : null],
+      ]
+    : [];
 
   return (
     <div className="relative flex h-full min-h-0 flex-1">
-      {/* Conversation */}
-      <div className="relative flex min-w-0 flex-1 flex-col bg-[var(--bg-sheet)]">
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-2 sm:px-3">
-          <Link href="/hub" aria-label="Back to chats" className={cn(roundButton, "md:hidden")}>
-            <ArrowLeft size={20} />
-          </Link>
-          <button type="button" onClick={() => setShowInfo((value) => !value)} className="flex min-w-0 flex-1 items-center gap-3 rounded-full py-1 pl-1 pr-3 text-left transition-colors hover:bg-[var(--nav-hover)]">
-            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={40} />
-            <span className="min-w-0">
-              <span className="block truncate text-[0.9375rem] font-semibold leading-tight">{otherUser.name}</span>
-              <span className="block truncate text-[0.8125rem] leading-tight text-[var(--fg-muted)]">
-                {syncing ? "Connecting…" : `${otherUser.roll_no}, ${otherUser.programme} ${otherUser.batch_year}`}
-              </span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowInfo((value) => !value)}
-            aria-label={showInfo ? "Hide contact info" : "Contact info"}
-            aria-pressed={showInfo}
-            className={cn(roundButton, showInfo && "bg-[var(--nav-active)] text-[var(--fg-default)]")}
-          >
-            <Info size={20} />
-          </button>
-        </header>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {otherUser ? (
+          <ThreadHeader
+            title={otherUser.name}
+            subline={subline}
+            avatar={<Avatar name={otherUser.name} src={otherUser.avatar_url} size={40} />}
+            action={
+              <IconButton
+                ref={infoButtonRef}
+                onClick={() => setShowInfo((open) => !open)}
+                aria-label="Contact info"
+                aria-expanded={showInfo}
+                aria-controls={showInfo ? "contact-info" : undefined}
+                className={showInfo ? "bg-[var(--active)]" : undefined}
+              >
+                <Info size={16} strokeWidth={1.5} />
+              </IconButton>
+            }
+          />
+        ) : (
+          <ThreadHeaderSkeleton title={chats.find((chat) => chat.otherUser?.id === otherUserId)?.name} />
+        )}
 
-        <section className="flex-1 overflow-y-auto px-3 pb-4 sm:px-6" aria-label="Messages">
-          <InlineAlert message={error} className="mt-3" />
-
-          {messages.length === 0 ? (
-            <div className="mx-auto mt-14 max-w-sm text-center">
-              <Avatar name={otherUser.name} src={otherUser.avatar_url} size={80} className="mx-auto" />
-              <h2 className="font-display mt-4 text-xl font-semibold">{otherUser.name}</h2>
-              <p className="mt-1.5 text-[0.9375rem] text-[var(--fg-muted)]">Say hello to start your conversation with {firstName}.</p>
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <ThreadView
+          messages={messages}
+          myId={myId}
+          ready={ready}
+          divider={divider}
+          error={loadError}
+          lastUpdated={loadedAt ? clockTime(loadedAt) : null}
+          onRetryLoad={() => setLoadKey((key) => key + 1)}
+          menuFor={menu?.key}
+          onOpenMenu={openMenu}
+          onRetrySend={(message) => void sendText(message.content, message)}
+          empty={
+            <>
+              <p className="text-sm text-[var(--text)]">No messages with {firstName} yet.</p>
+              <div role="group" aria-label="Suggested openers" className="flex flex-wrap justify-center">
                 {icebreakers.map((text) => (
                   <button
                     key={text}
                     type="button"
-                    onClick={() => setInputText(text)}
-                    className="rounded-full border border-[var(--border-strong)] px-4 py-2 text-sm transition-colors hover:bg-[var(--nav-hover)]"
+                    className="chip"
+                    onClick={() => {
+                      setInputText(text);
+                      composerRef.current?.focus();
+                    }}
                   >
                     {text}
                   </button>
                 ))}
               </div>
-            </div>
-          ) : null}
-
-          {messages.map((message, index) => {
-            const mine = message.sender_id === profile.id;
-            const label = dayLabel(message.created_at);
-            const prev = messages[index - 1];
-            const next = messages[index + 1];
-            const showDay = !prev || dayLabel(prev.created_at) !== label;
-            const first = showDay || prev.sender_id !== message.sender_id;
-            const last = !next || next.sender_id !== message.sender_id || dayLabel(next.created_at) !== label;
-
-            return (
-              <Fragment key={message.id}>
-                {showDay ? <DaySeparator label={label} /> : null}
-                <article className={cn("group flex w-full items-center gap-1", mine ? "justify-end" : "justify-start", first ? "mt-3" : "mt-0.5")}>
-                  {mine ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
-                  <div
-                    className={cn(
-                      "max-w-[82%] px-4 py-2.5 text-[0.9375rem] md:max-w-[65%]",
-                      bubbleShape(mine, first, last),
-                      mine ? "bg-[var(--accent)] text-[var(--accent-fg)]" : "bg-[var(--bubble-in)] text-[var(--fg-default)]",
-                    )}
-                    onContextMenu={(event) => openMenu(event, message)}
-                  >
-                    <MessageDisplay content={message.content} />
-                    <p className={cn("-mb-0.5 mt-1 flex items-center justify-end gap-1 text-[0.6875rem] tabular", mine ? "opacity-70" : "text-[var(--fg-muted)]")}>
-                      {message.is_edited ? <span>edited</span> : null}
-                      <time dateTime={message.created_at}>{clockTime(message.created_at)}</time>
-                      {mine ? <CheckCheck size={13} aria-label="Sent" /> : null}
-                    </p>
-                  </div>
-                  {!mine ? <MessageMenuButton onClick={(event) => openMenu(event, message)} /> : null}
-                </article>
-              </Fragment>
-            );
-          })}
-          <div ref={messagesEndRef} />
-        </section>
-
-        {contextMenu && (
-          <div
-            role="menu"
-            className="fixed z-50 min-w-[200px] animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
-          >
-            <MenuItem
-              icon={Copy}
-              label="Copy"
-              onClick={() => {
-                void navigator.clipboard.writeText(contextMenu.message.content);
-                toast("Copied to clipboard");
-                setContextMenu(null);
-              }}
-            />
-            {contextMenu.message.sender_id === profile.id && (
-              <>
-                <MenuItem
-                  icon={Pencil}
-                  label="Edit"
-                  onClick={() => {
-                    setEditingMessageId(contextMenu.message.id);
-                    setInputText(contextMenu.message.content);
-                    setContextMenu(null);
-                  }}
-                />
-                <MenuItem
-                  icon={Trash2}
-                  label="Delete"
-                  danger
-                  onClick={() => {
-                    void handleDeleteMessage(contextMenu.message.id);
-                    setContextMenu(null);
-                  }}
-                />
-              </>
-            )}
-          </div>
-        )}
+            </>
+          }
+        />
 
         <ChatComposer
           value={inputText}
           onChange={setInputText}
           onSubmit={handleSubmit}
-          sending={sending}
-          placeholder={editingMessageId ? "Edit your message" : `Message ${firstName}`}
-          editing={Boolean(editingMessageId)}
+          sending={uploading}
+          disabled={!ready}
+          inputRef={composerRef}
+          error={composerError}
+          placeholder={editingId ? "Edit your message" : firstName ? `Message ${firstName}` : "Message"}
+          editing={Boolean(editingId)}
           onCancelEdit={() => {
-            setEditingMessageId(null);
+            setEditingId(null);
             setInputText("");
           }}
-          onAttach={handleFileUpload}
+          onAttach={handleAttach}
         />
       </div>
 
-      {/* Contact info, opened from the header like WhatsApp's */}
-      {showInfo ? (
-        <aside className="absolute inset-0 z-20 flex flex-col overflow-y-auto bg-[var(--bg-sheet)] lg:static lg:w-80 lg:shrink-0 lg:border-l lg:border-[var(--border-subtle)]">
-          <div className="flex h-16 shrink-0 items-center gap-2 px-3">
-            <button type="button" onClick={() => setShowInfo(false)} aria-label="Close contact info" className={roundButton}>
-              <X size={20} />
-            </button>
-            <span className="text-[0.9375rem] font-semibold">Contact info</span>
+      {showInfo && otherUser ? (
+        <SidePanel id="contact-info" title="Contact info" onClose={closeInfo}>
+          <div className="flex flex-col items-center pt-2 text-center">
+            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={96} />
+            <p className="text-h3 mt-3">{otherUser.name}</p>
+            <div className="mt-2 flex flex-wrap justify-center gap-x-1">
+              <ButtonLink href={`/profile/${otherUser.id}`} variant="secondary" size="sm">
+                View profile
+              </ButtonLink>
+              <Button variant="secondary" size="sm" onClick={() => void setFavorite(roomId, !isFavorite)}>
+                {isFavorite ? "Remove from favourites" : "Add to favourites"}
+              </Button>
+            </div>
           </div>
 
-          <div className="px-6 pb-6 pt-2 text-center">
-            <Avatar name={otherUser.name} src={otherUser.avatar_url} size={96} className="mx-auto" />
-            <h2 className="font-display mt-4 text-xl font-semibold">{otherUser.name}</h2>
-            <p className="mt-1 text-[0.9375rem] text-[var(--fg-muted)]">{otherUser.roll_no}</p>
-            <p className="text-sm text-[var(--fg-muted)]">
-              {otherUser.programme}, batch of {otherUser.batch_year}
-            </p>
-            <Link
-              href={`/profile/${otherUser.id}`}
-              className="mt-4 inline-flex rounded-full border border-[var(--border-strong)] px-5 py-2 text-sm font-medium transition-colors hover:bg-[var(--nav-hover)]"
-            >
-              View profile
-            </Link>
+          <dl className="mt-5">
+            {details.map(([label, value]) => (
+              <div key={label} className="flex h-7.5 items-center justify-between gap-4 text-sm">
+                <dt className="shrink-0 text-[var(--muted)]">{label}</dt>
+                <dd className="min-w-0 truncate text-right text-[var(--text)] tabular">{value != null && value !== "" ? value : <Missing />}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {contextState === "error" ? (
+            <ErrorBlock
+              what="shared circles and files"
+              onRetry={() => {
+                setContextState("loading");
+                setContextKey((key) => key + 1);
+              }}
+              className="mt-6"
+            />
+          ) : contextState === "loading" ? (
+            <div role="status" aria-label="Loading shared circles and files" className="mt-6 flex flex-col gap-2">
+              <Bar className="h-5 w-32 rounded-[var(--radius-bar)]" />
+              <Bar className="h-10 w-full rounded-[var(--radius-inner)]" />
+              <Bar className="h-10 w-full rounded-[var(--radius-inner)]" />
+            </div>
+          ) : (
+            <>
+              <SideSection title="Shared circles" count={mutualRooms.length} empty="No circles in common.">
+                {mutualRooms.map((room) => (
+                  <SideLink key={room.id} href={room.id === GLOBAL_ROOM ? "/hub/global" : `/groups/${room.id}`} title={room.name} />
+                ))}
+              </SideSection>
+              <SideSection title="Classes in common" count={sharedClasses.length} empty="No classes in common.">
+                {sharedClasses.map((entry) => (
+                  <SideLink key={entry.id} href="/schedule" title={courseShort(entry.subject)} meta={entry.type} />
+                ))}
+              </SideSection>
+              <SideSection title={`Files from ${firstName}`} count={theirFiles.length} empty={`${firstName} hasn't uploaded files yet.`}>
+                {theirFiles.map((file) => (
+                  <SideLink key={file.id} href={`/vault?file=${file.id}`} title={file.title} meta={timeShort(file.created_at)} />
+                ))}
+              </SideSection>
+            </>
+          )}
+
+          <SideSection title="Photos and links" count={attachments.length} empty="Nothing shared in this chat yet.">
+            {attachments.map((item) => (
+              <SideLink key={item.id} href={item.url} external title={item.title} meta={timeShort(item.created_at)} />
+            ))}
+          </SideSection>
+
+          <div className="mt-6 border-t border-[var(--border)] pt-3">
+            <Button variant="danger-ghost" onClick={() => void askDeleteChat()}>
+              Delete chat
+            </Button>
           </div>
-
-          <div className="space-y-2 px-3 pb-6">
-            <InfoGroup icon={Users2} title="Circles in common" empty="No circles in common yet.">
-              {mutualRooms.map((room) => (
-                <Link key={room.id} href={`/groups/${room.id}`} className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)]">
-                    <Users2 size={17} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{room.name}</span>
-                    {room.location ? <span className="block truncate text-[0.8125rem] text-[var(--fg-muted)]">{room.location}</span> : null}
-                  </span>
-                </Link>
-              ))}
-            </InfoGroup>
-
-            <InfoGroup icon={BookOpen} title="Classes in common" empty="No classes in common on your timetables.">
-              {sharedClasses.map((cls) => (
-                <div key={cls.id} className="px-3 py-2">
-                  <p className="truncate text-sm font-medium">{cls.subject}</p>
-                  <p className="truncate text-[0.8125rem] text-[var(--fg-muted)]">{cls.type}</p>
-                </div>
-              ))}
-            </InfoGroup>
-
-            <InfoGroup icon={LinkIcon} title="Links and photos" empty="Nothing shared yet.">
-              {attachments.map((item) => (
-                <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)]">
-                    {item.type === "pdf" ? <FileText size={16} /> : item.type === "image" ? <ImageIcon size={16} /> : <LinkIcon size={16} />}
-                  </span>
-                  <span className="truncate text-sm font-medium">{item.title}</span>
-                </a>
-              ))}
-            </InfoGroup>
-          </div>
-        </aside>
+        </SidePanel>
       ) : null}
+
+      {menu ? <FloatingMenu anchor={menu.anchor} items={menu.items} label="Message actions" onClose={() => setMenu(null)} /> : null}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => pendingDelete && void removeMessage(pendingDelete)}
+        title="Delete this message?"
+        description="It will be removed for both of you."
+        confirmLabel="Delete message"
+      />
+
+      <ConfirmDialog
+        open={chatCount !== null}
+        onClose={() => (deletingChat ? undefined : setChatCount(null))}
+        onConfirm={() => void confirmDeleteChat()}
+        title={otherUser ? `Delete chat with ${otherUser.name}?` : "Delete chat?"}
+        description={deleteChatDescription(chatCount ?? 0)}
+        confirmLabel="Delete chat"
+        loading={deletingChat}
+      />
     </div>
-  );
-}
-
-/** Opens the message menu; right-click on the bubble does the same. */
-function MessageMenuButton({ onClick }: { onClick: (event: React.MouseEvent) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="Message actions"
-      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--fg-faint)] opacity-0 transition-opacity hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)] focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
-    >
-      <MoreVertical size={16} />
-    </button>
-  );
-}
-
-function MenuItem({ icon: Icon, label, onClick, danger }: { icon: typeof Copy; label: string; onClick: () => void; danger?: boolean }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={onClick}
-      className={cn(
-        "flex w-full items-center gap-3.5 px-4 py-2.5 text-left text-sm transition-colors hover:bg-[var(--nav-hover)]",
-        danger ? "text-[var(--error)]" : "text-[var(--fg-default)]",
-      )}
-    >
-      <Icon size={17} className={danger ? "" : "text-[var(--fg-muted)]"} />
-      {label}
-    </button>
-  );
-}
-
-function InfoGroup({ icon: Icon, title, empty, children }: { icon: typeof Copy; title: string; empty: string; children: React.ReactNode }) {
-  const items = Array.isArray(children) ? children.filter(Boolean) : children ? [children] : [];
-  return (
-    <section className="rounded-[var(--radius-xl)] bg-[var(--bg-canvas)] p-2">
-      <h3 className="flex items-center gap-2 px-3 pb-1 pt-2 text-sm font-medium text-[var(--fg-muted)]">
-        <Icon size={15} /> {title}
-      </h3>
-      {items.length === 0 ? <p className="px-3 pb-2 text-sm text-[var(--fg-faint)]">{empty}</p> : <div>{children}</div>}
-    </section>
   );
 }

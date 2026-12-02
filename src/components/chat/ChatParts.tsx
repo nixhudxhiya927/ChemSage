@@ -1,43 +1,45 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { ImagePlus, SendHorizontal, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Paperclip, SendHorizontal, X } from "lucide-react";
+import { clockTime as clock24, cn, shortDate, weekdayName } from "@/lib/utils";
 
-/** "Today", "Yesterday", or "Tuesday, 3 Nov" for a message timestamp. */
+/** A date chip's words: "Today", "Yesterday", a weekday within the last week, then "27 Nov". */
 export function dayLabel(iso: string) {
   const date = new Date(iso);
   const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" });
+  today.setHours(0, 0, 0, 0);
+  const day = new Date(date);
+  day.setHours(0, 0, 0, 0);
+  const days = Math.round((today.getTime() - day.getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days > 1 && days < 7) return weekdayName(date);
+  return shortDate(date);
 }
 
+/** A message's time, 24-hour without a leading zero: "9:52", "14:00". */
 export function clockTime(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return clock24(iso);
 }
 
 /**
- * Bubble corners as messaging apps draw them: a run of messages from one
- * person reads as a stack, with tucked corners on the sender's side where
- * bubbles meet and at the bottom of the run.
+ * Bubble corners as messaging apps draw them: radius 22 all round, and a run of messages from
+ * one person reads as a stack, with tucked 8px corners on the sender's side where bubbles meet.
  */
 export function bubbleShape(mine: boolean, first: boolean, last: boolean) {
   return cn(
-    "rounded-[1.25rem]",
-    mine ? !first && "rounded-tr-[6px]" : !first && "rounded-tl-[6px]",
-    mine ? !last && "rounded-br-[6px]" : !last && "rounded-bl-[6px]",
-    mine ? last && "rounded-br-[4px]" : last && "rounded-bl-[4px]",
+    "rounded-[var(--radius-card)]",
+    mine ? !first && "rounded-tr-[var(--radius-sm)]" : !first && "rounded-tl-[var(--radius-sm)]",
+    mine ? !last && "rounded-br-[var(--radius-sm)]" : !last && "rounded-bl-[var(--radius-sm)]",
   );
 }
 
-/** Centred date chip, as in WhatsApp and Telegram. */
+/** Centred date chip that sticks under the header while its day scrolls past. */
 export function DaySeparator({ label }: { label: string }) {
   return (
-    <div className="sticky top-2 z-10 my-5 flex justify-center" role="separator" aria-label={label}>
-      <span className="rounded-full bg-[var(--bg-sheet)] px-3.5 py-1 text-xs font-medium text-[var(--fg-muted)] shadow-[var(--elev-md)]">{label}</span>
+    <div className="sticky top-2 z-10 my-4 flex justify-center" role="separator" aria-label={label}>
+      <span className="rounded-full border border-[var(--border)] bg-[var(--ground)] px-3 py-1 text-xs text-[var(--muted)]">{label}</span>
     </div>
   );
 }
@@ -48,50 +50,85 @@ interface ChatComposerProps {
   onSubmit: () => void | Promise<void>;
   placeholder?: string;
   sending?: boolean;
-  /** When set, a banner shows that an existing message is being edited */
+  /** When set, a bar shows that an existing message is being edited */
   editing?: boolean;
   onCancelEdit?: () => void;
   /** Called with a picked image; omit to hide the attach button */
   onAttach?: (file: File) => void;
+  /** Red words above the field, such as a rejected attachment */
+  error?: React.ReactNode;
+  /** The whole composer is unavailable (the conversation is still loading) */
+  disabled?: boolean;
+  /** Lets the page focus the field, e.g. from an empty thread's "Write a message" */
+  inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }
 
-/** Pill-shaped message box with a round send button. Enter sends, Shift+Enter adds a line. */
-export function ChatComposer({ value, onChange, onSubmit, placeholder = "Message", sending, editing, onCancelEdit, onAttach }: ChatComposerProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+const roundControl =
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-4 border-transparent bg-clip-padding transition-[background-color,color,transform,opacity] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * A 48px pill on the hover grey with Attach on the left and Send on the right.
+ * Enter sends, Shift+Enter adds a line, and Send stays disabled while the field is empty.
+ */
+export function ChatComposer({
+  value,
+  onChange,
+  onSubmit,
+  placeholder = "Message",
+  sending,
+  editing,
+  onCancelEdit,
+  onAttach,
+  error,
+  disabled,
+  inputRef,
+}: ChatComposerProps) {
+  const ownRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = inputRef ?? ownRef;
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const node = textareaRef.current;
     if (!node) return;
     node.style.height = "auto";
-    node.style.height = `${Math.min(node.scrollHeight, 144)}px`;
-  }, [value]);
+    // Grows to five lines, then scrolls
+    node.style.height = `${Math.min(node.scrollHeight, 124)}px`;
+  }, [value, textareaRef]);
 
   useEffect(() => {
     if (editing) textareaRef.current?.focus();
-  }, [editing]);
+  }, [editing, textareaRef]);
 
-  const canSend = value.trim().length > 0 && !sending;
+  const canSend = value.trim().length > 0 && !sending && !disabled;
 
   return (
-    <footer className="shrink-0 bg-[var(--bg-sheet)] px-3 pb-3 pt-2 sm:px-4">
-      {editing ? (
-        <div className="mb-2 flex items-center justify-between rounded-[16px] bg-[var(--bg-subtle)] px-4 py-2 text-sm">
-          <span className="font-medium">Editing message</span>
-          <button type="button" onClick={onCancelEdit} aria-label="Cancel editing" className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--fg-muted)] hover:bg-[var(--nav-hover)]">
-            <X size={15} />
-          </button>
-        </div>
-      ) : null}
+    <footer className="shrink-0 bg-[var(--ground)] px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
+      <div className="mx-auto w-full max-w-[720px]">
+        {editing ? (
+          <div className="mb-2 flex items-center justify-between gap-2 rounded-[var(--radius-inner)] bg-[var(--surface)] py-0.5 pl-4 pr-0.5 text-sm text-[var(--text)]">
+            <span>Editing message</span>
+            <button type="button" onClick={onCancelEdit} aria-label="Cancel editing" className={cn(roundControl, "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]")}>
+              <X size={16} strokeWidth={1.5} />
+            </button>
+          </div>
+        ) : null}
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (canSend) void onSubmit();
-        }}
-        className="flex items-end gap-2"
-      >
-        <div className="flex min-w-0 flex-1 items-end rounded-[1.5rem] bg-[var(--search-bg)] pl-1.5 pr-4 focus-within:ring-2 focus-within:ring-[var(--fg-default)]">
+        {error ? (
+          <p role="alert" className="mb-2 px-2 text-xs text-[var(--negative)]">
+            {error}
+          </p>
+        ) : null}
+
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSend) void onSubmit();
+          }}
+          className={cn(
+            "flex min-h-12 items-end gap-0.5 rounded-[var(--radius-card)] bg-[var(--hover)] p-0.5 outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-[var(--text)]",
+            disabled && "opacity-50",
+          )}
+        >
           {onAttach ? (
             <>
               <input
@@ -99,6 +136,7 @@ export function ChatComposer({ value, onChange, onSubmit, placeholder = "Message
                 type="file"
                 accept="image/*"
                 className="hidden"
+                tabIndex={-1}
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (file) onAttach(file);
@@ -108,15 +146,16 @@ export function ChatComposer({ value, onChange, onSubmit, placeholder = "Message
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                aria-label="Send a photo"
-                title="Send a photo"
-                className="mb-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]"
+                disabled={disabled || sending}
+                aria-label="Attach a photo"
+                title="Attach a photo"
+                className={cn(roundControl, "text-[var(--muted)] enabled:hover:bg-[var(--active)] enabled:hover:text-[var(--text)]")}
               >
-                <ImagePlus size={20} />
+                <Paperclip size={16} strokeWidth={1.5} />
               </button>
             </>
           ) : (
-            <span className="w-3" />
+            <span className="w-3 shrink-0" aria-hidden="true" />
           )}
 
           <textarea
@@ -130,26 +169,26 @@ export function ChatComposer({ value, onChange, onSubmit, placeholder = "Message
               }
               if (event.key === "Escape" && editing) onCancelEdit?.();
             }}
+            disabled={disabled}
             placeholder={placeholder}
             aria-label={placeholder}
-            title="Enter sends, Shift + Enter adds a line. Write maths as $x^2$."
+            title="Enter sends, Shift+Enter adds a line. Write maths as $x^2$."
             rows={1}
-            className="scrollbar-hide min-h-12 w-full resize-none bg-transparent py-3 pl-1 text-[0.9375rem] leading-6 text-[var(--fg-default)] outline-none placeholder:text-[var(--fg-muted)]"
+            className="scrollbar-hide min-h-11 min-w-0 flex-1 resize-none bg-transparent px-1 py-3 text-sm text-[var(--text)] placeholder:text-[var(--faint)] disabled:cursor-not-allowed"
+            // The pill draws the focus ring around the whole composer; the global ring would box the field inside it
+            style={{ outline: "none" }}
           />
-        </div>
 
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label={editing ? "Save edit" : "Send message"}
-          className={cn(
-            "flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-[background-color,transform] active:scale-95",
-            canSend ? "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]" : "bg-[var(--search-bg)] text-[var(--fg-faint)]",
-          )}
-        >
-          <SendHorizontal size={20} />
-        </button>
-      </form>
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label={editing ? "Save edit" : "Send message"}
+            className={cn(roundControl, "text-[var(--text)] enabled:hover:bg-[var(--active)]")}
+          >
+            <SendHorizontal size={16} strokeWidth={1.5} />
+          </button>
+        </form>
+      </div>
     </footer>
   );
 }

@@ -1,172 +1,204 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { ArrowLeft, BadgeCheck, Clock } from "lucide-react";
-import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AuthHeading, AuthLine, AuthLinks, DemoLine, Field, FormError, PasswordField } from "@/components/auth/AuthFields";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { InlineAlert } from "@/components/ui/Feedback";
 import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
 import { extractRollNo, parseRollNo, normalizeEmail } from "@/lib/rollno";
 
 const supabase = createClientComponentClient();
+const MIN_PASSWORD = 8;
+
+type FormState = { name: string; email: string; password: string; confirmPassword: string };
+type Errors = Partial<Record<keyof FormState | "form", string>>;
+
+/** Reads the roll number out of whatever was typed, or says what is wrong with it. */
+function readRoll(value: string) {
+  try {
+    const email = normalizeEmail(value);
+    const rollNo = extractRollNo(email);
+    return { email, rollNo, parsed: parseRollNo(rollNo), problem: null };
+  } catch {
+    return { email: "", rollNo: "", parsed: null, problem: "Enter your smail address or a roll number like CY25B013." };
+  }
+}
 
 export default function SignupPage() {
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState<FormState>({ name: "", email: "", password: "", confirmPassword: "" });
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<React.ReactNode | null>(null);
+  const [errors, setErrors] = useState<Errors>({});
+  const doneRef = useRef<HTMLHeadingElement>(null);
 
   // Read the roll number as it is typed, so the student sees what we understood
-  const parsedRoll = useMemo(() => {
-    if (!form.email.trim()) return null;
-    try {
-      return parseRollNo(extractRollNo(normalizeEmail(form.email)));
-    } catch {
-      return null;
-    }
-  }, [form.email]);
+  const parsedRoll = useMemo(() => (form.email.trim() ? readRoll(form.email).parsed : null), [form.email]);
+
+  useEffect(() => {
+    if (success) doneRef.current?.focus();
+  }, [success]);
 
   if (success) {
     return (
-      <div className="animate-scale-in text-center">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--success-border)] bg-[var(--success-muted)] text-[var(--success)]">
-          <Clock size={22} />
-        </div>
-        <h1 className="font-display text-[1.75rem] font-bold leading-tight">Request received</h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">
-          Your account is created and waiting for a student admin to approve it. You can sign in as soon as that&apos;s done.
-        </p>
-        <ButtonLink href="/login" size="lg" block className="mt-7">
+      <>
+        <AuthHeading ref={doneRef} title="Waiting for approval">
+          <AuthLine>A student admin checks your roll number, and you can sign in once approved.</AuthLine>
+        </AuthHeading>
+        <ButtonLink href="/login" variant="secondary" block>
           Back to sign in
         </ButtonLink>
-      </div>
+      </>
     );
   }
 
+  const validate = (): Errors => {
+    const next: Errors = {};
+    if (!form.name.trim()) next.name = "Enter your full name.";
+    if (!form.email.trim()) next.email = "Enter your roll number.";
+    else if (readRoll(form.email).problem) next.email = readRoll(form.email).problem ?? undefined;
+    if (form.password.length < MIN_PASSWORD) next.password = `Use at least ${MIN_PASSWORD} characters.`;
+    if (!next.password && form.password !== form.confirmPassword) next.confirmPassword = "Passwords don't match.";
+    return next;
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const found = validate();
+    if (Object.keys(found).length) {
+      setErrors(found);
+      const first = (["name", "email", "password", "confirmPassword"] as const).find((key) => found[key]);
+      if (first) event.currentTarget.querySelector<HTMLInputElement>(`[data-field="${first}"]`)?.focus();
+      return;
+    }
+
     setLoading(true);
-    setError(null);
+    setErrors({});
 
     try {
-      if (form.password.length < 8) throw new Error("Password must be at least 8 characters.");
-      if (form.password !== form.confirmPassword) throw new Error("The two passwords don't match.");
-
-      const normalizedEmail = normalizeEmail(form.email);
-      const rollNo = extractRollNo(normalizedEmail);
-      const parsed = parseRollNo(rollNo);
-
+      const { email, rollNo, parsed } = readRoll(form.email);
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: normalizedEmail,
+          email,
           password: form.password,
           name: form.name,
           rollNo,
-          programme: parsed.programme,
-          batch_year: parsed.batch_year,
+          programme: parsed?.programme,
+          batch_year: parsed?.batch_year,
         }),
       });
 
-      const data = await res.json();
+      const data: { error?: string } = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        const signInLink = (
-          <Link href="/login" className="font-semibold underline underline-offset-2">
-            Sign in instead
-          </Link>
-        );
+        const message = data.error ?? "";
         if (res.status === 409) {
-          setError(<span>{data.error} {signInLink}</span>);
+          setErrors({ form: message || "This roll number is already registered. Sign in instead." });
           return;
         }
-        if (data.error?.toLowerCase().includes("already registered") || data.error?.toLowerCase().includes("already exists")) {
-          setError(<span>This roll number is already registered. {signInLink}</span>);
+        if (message.toLowerCase().includes("already registered") || message.toLowerCase().includes("already exists")) {
+          setErrors({ form: "This roll number is already registered. Sign in instead." });
           return;
         }
-        throw new Error(data.error || "Failed to request access.");
+        throw new Error(message || "Couldn't send the request. Try again.");
       }
 
       await supabase.auth.signOut();
       setSuccess(true);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to request access.");
+      setErrors({ form: caught instanceof Error ? caught.message : "Couldn't send the request. Try again." });
     } finally {
       setLoading(false);
     }
   };
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((current) => ({ ...current, [key]: e.target.value }));
+  const set = (key: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setForm((current) => ({ ...current, [key]: value }));
+    // A corrected field drops its own red words
+    if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }));
+  };
 
   return (
-    <div className="animate-fade-in">
-      <Link
-        href="/login"
-        className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]"
-      >
-        <ArrowLeft size={14} /> Back to sign in
-      </Link>
+    <>
+      <AuthHeading title="Request access">
+        <AuthLine>A student admin checks your roll number before you can sign in.</AuthLine>
+      </AuthHeading>
 
-      <AuthHeading
-        title="Request access"
-        description="Tell us who you are. A student admin approves every new account before it can sign in."
-      />
-
-      {isDemoMode ? (
-        <DemoNotice>
-          Sign-up is switched off in demo mode.{" "}
-          <Link href="/login" className="underline underline-offset-2">
-            Sign in
-          </Link>{" "}
-          with any details to explore.
-        </DemoNotice>
-      ) : null}
-
-      <form className="space-y-4" onSubmit={handleSubmit}>
-        <Field label="Full name" type="text" name="name" autoComplete="name" value={form.name} onChange={set("name")} placeholder="As on your ID card" required />
+      <form className="space-y-4" onSubmit={handleSubmit} noValidate>
+        <Field
+          label="Full name"
+          type="text"
+          name="name"
+          data-field="name"
+          autoComplete="name"
+          value={form.name}
+          onChange={set("name")}
+          placeholder="As on your ID card"
+          error={errors.name}
+          required
+          autoFocus
+        />
 
         <Field
           label="IITM email or roll number"
           type="text"
           name="username"
+          data-field="email"
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           value={form.email}
           onChange={set("email")}
           placeholder="CY25B013"
+          error={errors.email}
           required
           hint={
-            parsedRoll ? (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--success)]">
-                <BadgeCheck size={13} />
-                {parsedRoll.roll_no}, {parsedRoll.programme}, batch of {parsedRoll.batch_year}
-              </span>
-            ) : (
-              "Format: CY + year + B, S or D + three digits."
-            )
+            parsedRoll
+              ? `Read as ${parsedRoll.roll_no}, ${parsedRoll.programme}, batch of ${parsedRoll.batch_year}.`
+              : "CY, the year, B, S or D, then three digits."
           }
         />
 
-        <PasswordField label="Password" name="new-password" autoComplete="new-password" value={form.password} onChange={set("password")} required minLength={8} hint="At least 8 characters." />
-        <PasswordField label="Confirm password" name="confirm-password" autoComplete="new-password" value={form.confirmPassword} onChange={set("confirmPassword")} required minLength={8} />
+        <PasswordField
+          label="Password"
+          name="new-password"
+          data-field="password"
+          autoComplete="new-password"
+          value={form.password}
+          onChange={set("password")}
+          error={errors.password}
+          required
+          minLength={MIN_PASSWORD}
+          hint={`At least ${MIN_PASSWORD} characters.`}
+        />
+        <PasswordField
+          label="Confirm password"
+          name="confirm-password"
+          data-field="confirmPassword"
+          autoComplete="new-password"
+          value={form.confirmPassword}
+          onChange={set("confirmPassword")}
+          error={errors.confirmPassword}
+          required
+          minLength={MIN_PASSWORD}
+        />
 
-        <InlineAlert message={error} />
+        <FormError>{errors.form}</FormError>
 
-        <Button type="submit" size="lg" block loading={loading} disabled={isDemoMode}>
-          {loading ? "Submitting…" : "Request access"}
+        <Button type="submit" variant="primary" block loading={loading} disabled={isDemoMode}>
+          {loading ? "Sending" : "Request access"}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[0.8125rem] text-[var(--fg-muted)]">
-        Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-[var(--accent)] hover:underline">
+      <AuthLinks>
+        <Link href="/login" className="text-link text-sm">
           Sign in
         </Link>
-      </p>
-    </div>
+      </AuthLinks>
+
+      {isDemoMode ? <DemoLine>Demo mode: requests are switched off. Sign in with any details instead.</DemoLine> : null}
+    </>
   );
 }

@@ -1,7 +1,10 @@
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 
-/* ═══ Base Card ══════════════════════════════════════════════════════════════ */
+/* ═══ Card: a tonal panel ════════════════════════════════════════════════════
+ * One step off white, radius 22, no border and no shadow. Titles and rows sit
+ * directly on it. The one white inner card per screen is `.inner-card`.
+ */
 
 interface CardProps {
   children: React.ReactNode;
@@ -12,16 +15,15 @@ interface CardProps {
   band?: string;
 }
 
-/** A bordered panel. Flat: grouping comes from the rule, not a shadow. */
 export function Card({ children, className, hover = false, padding = "default" }: CardProps) {
   return (
     <div
       className={cn(
-        "relative rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] transition-colors duration-[var(--duration-default)]",
-        padding === "compact" && "p-5",
-        padding === "default" && "p-6",
-        padding === "spacious" && "p-8",
-        hover && "hover:border-[var(--border-strong)]",
+        "relative min-w-0 rounded-[var(--radius-card)] bg-[var(--surface)] transition-colors duration-[var(--t-ui)]",
+        padding === "compact" && "p-4",
+        padding === "default" && "p-5",
+        padding === "spacious" && "p-6",
+        hover && "hover:bg-[var(--panel-hover)]",
         className,
       )}
     >
@@ -30,7 +32,7 @@ export function Card({ children, className, hover = false, padding = "default" }
   );
 }
 
-/* ═══ Stat Card ══════════════════════════════════════════════════════════════ */
+/* ═══ Stat Card: a label, a regular-weight figure, a plain caption ═══════════ */
 
 interface StatCardProps {
   label: string;
@@ -42,16 +44,12 @@ interface StatCardProps {
   className?: string;
 }
 
-export function StatCard({ label, value, icon: Icon, trend, subtext, className }: StatCardProps) {
+export function StatCard({ label, value, subtext, className }: StatCardProps) {
   return (
-    <Card padding="compact" className={className}>
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <p className="text-sm text-[var(--fg-muted)]">{label}</p>
-        {Icon && <Icon size={16} className="shrink-0 text-[var(--fg-faint)]" />}
-      </div>
-      <p className="font-display text-[2rem] font-semibold leading-none tabular">{value}</p>
-      {trend && <p className={cn("mt-2 text-sm", trend.positive ? "text-[var(--fg-muted)]" : "text-[var(--error)]")}>{trend.value}</p>}
-      {subtext && <p className="mt-2 text-sm text-[var(--fg-faint)]">{subtext}</p>}
+    <Card padding="compact" className={cn("flex min-h-32 flex-col", className)}>
+      <p className="text-xs text-[var(--muted)]">{label}</p>
+      <p className="text-kpi mt-2">{value}</p>
+      {subtext ? <p className="mt-auto pt-2 text-xs text-[var(--muted)]">{subtext}</p> : null}
     </Card>
   );
 }
@@ -67,8 +65,8 @@ interface SectionHeaderProps {
 
 export function SectionHeader({ title, action }: SectionHeaderProps) {
   return (
-    <div className="mb-4 flex items-baseline justify-between gap-3">
-      <h2 className="text-h3">{title}</h2>
+    <div className="mb-3 flex min-h-6 items-center justify-between gap-3">
+      <h2 className="text-h2">{title}</h2>
       {action}
     </div>
   );

@@ -1,32 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
 import "./globals.css";
 import "katex/dist/katex.min.css";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { Toaster } from "@/components/ui/Toaster";
 
-/** One family, two voices: expanded widths for headings, normal width for reading. */
-const archivo = Archivo({
-  subsets: ["latin"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-  display: "swap",
-});
+// Instrument Sans and Instrument Serif load from the local files in ./fonts through the
+// @font-face rules in globals.css, so their family names stay exactly as published.
 
 export const metadata: Metadata = {
   title: {
-    default: "ChemSAGE — IIT Madras Chemistry workspace",
-    template: "%s | ChemSAGE",
+    default: "ChemSAGE, IIT Madras Chemistry workspace",
+    template: "%s, ChemSAGE",
   },
   description:
-    "Notes, past papers, timetable, deadlines and study circles for IIT Madras Chemistry students — sorted, searchable and private to the department.",
+    "Notes, past papers, the batch timetable, deadlines and study circles for IIT Madras Chemistry students, private to the department.",
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: light)", color: "#f1f1ef" },
     { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
@@ -37,16 +31,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={archivo.variable}
-      suppressHydrationWarning
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
         {/* Sets data-theme before first paint so there is no light/dark flash */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-dvh bg-[var(--bg-base)] text-[var(--fg-default)] antialiased" suppressHydrationWarning>
+      <body className="min-h-dvh bg-[var(--ground)] text-[var(--text)] antialiased" suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>
         <Toaster />
       </body>

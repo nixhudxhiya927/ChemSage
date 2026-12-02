@@ -106,7 +106,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-start justify-center bg-[var(--scrim)] px-4 pt-[12vh] backdrop-blur-[2px] animate-backdrop-enter"
+      className="fixed inset-0 z-[80] flex items-start justify-center bg-[var(--scrim)] px-4 pt-[12vh] animate-backdrop-enter"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -151,7 +151,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
         <ul ref={listRef} id="command-palette-list" role="listbox" className="max-h-[52vh] overflow-y-auto p-2">
           {results.length === 0 ? (
-            <li className="px-3 py-8 text-center text-[0.8125rem] text-[var(--fg-muted)]">Nothing matches “{query}”.</li>
+            <li className="px-3 py-8 text-center text-sm text-[var(--fg-muted)]">Nothing matches “{query}”.</li>
           ) : (
             results.map((command, index) => (
               <li key={command.id} role="presentation">
@@ -164,7 +164,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   onMouseMove={() => setCursor(index)}
                   onClick={() => execute(command)}
                   className={cn(
-                    "flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-left text-[0.8125rem] font-medium transition-colors",
+                    "flex min-h-11 w-full items-center gap-3 rounded-[var(--radius-md)] px-3 text-left text-sm font-medium transition-colors",
                     index === cursor ? "bg-[var(--bg-subtle)] text-[var(--fg-default)]" : "text-[var(--fg-muted)]",
                   )}
                 >

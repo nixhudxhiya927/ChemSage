@@ -1,36 +1,50 @@
 "use client";
 
+import "./globals.css";
+import { useEffect } from "react";
+import { buttonClasses } from "@/components/ui/Button";
+import { THEME_STORAGE_KEY } from "@/lib/theme";
+
 /**
- * Last-resort error screen. It replaces the root layout, so the stylesheet and
- * fonts may not be loaded: everything here is styled inline.
+ * Last-resort error screen. It replaces the root layout, so it brings its own html and
+ * body, the stylesheet and the theme: one h1, one plain sentence, the way back and a retry.
+ * The way back is a plain anchor so it reloads the app from scratch.
  */
 export default function GlobalError({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  // The root layout's theme script is gone with it, so read the stored choice (or the system's) here
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+      const dark = stored ? stored === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch {
+      document.documentElement.dataset.theme = "light";
+    }
+  }, []);
+
   return (
-    <html lang="en">
-      <body style={{ margin: 0, background: "#f5f4f0", color: "#0d1b2e", fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif" }}>
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <div style={{ maxWidth: 420, textAlign: "center" }}>
-            <p style={{ margin: "0 0 8px", fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "", color: "#c4321f" }}>
-              Something went wrong
-            </p>
-            <h1 style={{ margin: 0, fontSize: 28, lineHeight: 1.15 }}>ChemSAGE couldn&apos;t start</h1>
-            <p style={{ margin: "12px 0 28px", fontSize: 14, lineHeight: 1.6, color: "#46546a" }}>
-              A critical error stopped the page from loading. Try again, or refresh in a moment.
-            </p>
-            <button
-              type="button"
-              onClick={() => reset()}
-              style={{ height: 48, padding: "0 24px", border: 0, borderRadius: 6, background: "#0f4c81", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
-            >
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-dvh bg-[var(--ground)] text-[var(--text)] antialiased">
+        <main className="mx-auto flex min-h-dvh w-full max-w-[calc(400px+var(--page-pad)*2)] flex-col justify-center px-[var(--page-pad)] py-12">
+          <h1 className="text-h1">ChemSAGE couldn&apos;t start</h1>
+          <p className="text-body mt-2">Something stopped the app from loading. Try again, or reload the dashboard.</p>
+          {error.digest ? <p className="text-caption mt-2 break-all tabular">Reference {error.digest}</p> : null}
+          <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2">
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full reload is the point after a root crash */}
+            <a href="/dashboard" className={buttonClasses({ variant: "secondary" })}>
+              Back to dashboard
+            </a>
+            <button type="button" onClick={() => reset()} className={buttonClasses({ variant: "text" })}>
               Try again
             </button>
           </div>
-        </div>
+        </main>
       </body>
     </html>
   );

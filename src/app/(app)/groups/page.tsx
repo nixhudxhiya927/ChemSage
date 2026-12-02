@@ -1,292 +1,405 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2, Users2, Activity, Compass, Star } from "lucide-react";
-import { PageHeader } from "@/components/PageHeader";
-import { EmptyState, InlineAlert, LoadingCard, LockedScreen } from "@/components/ui/Feedback";
-import { Card, SectionHeader } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { Modal } from "@/components/ui/Modal";
-import { Input, Textarea } from "@/components/ui/Input";
+import { Plus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import { EmptyState, ErrorBlock, LockedScreen } from "@/components/ui/Feedback";
+import { PageHeader, Segmented } from "@/components/ui/Kit";
+import { useNewIntent } from "@/lib/intent";
 import { createClientComponentClient } from "@/lib/supabase";
 import type { Room } from "@/lib/types";
-import { slugify, cn } from "@/lib/utils";
+import { clockTime, slugify } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
-import { useNewIntent } from "@/lib/intent";
+import { CirclePanelSkeleton, DiscoverCirclePanel, JoinedCirclePanel } from "./_components/CirclePanels";
+import { CreateCircleDialog, type NewCircle } from "./_components/CreateCircleDialog";
+import {
+  firstName,
+  isDirectRoom,
+  TRANSITION_CSS,
+  whenInSentence,
+  withTransition,
+  type Circle,
+  type CirclePerson,
+} from "./_components/circles";
 
 const supabase = createClientComponentClient();
 
-export default function SynergyGroupsPage() {
+type LoadState = "loading" | "ready" | "error";
+type DiscoverSort = "members" | "newest";
+
+interface LatestPost {
+  roomId: string;
+  senderName: string;
+  at: string;
+}
+
+type MemberRow = { room_id: string; user_id: string; profiles: CirclePerson | null };
+type PostRow = { id: string; room_id: string; sender_id: string; created_at: string };
+
+/** The latest post in a circle, and the latest one written by someone other than you. */
+async function fetchPosts(roomId: string, meId: string) {
+  const { data } = await supabase
+    .from("messages")
+    .select("id, room_id, sender_id, created_at")
+    .eq("room_id", roomId)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const rows = (Array.isArray(data) ? data : []) as PostRow[];
+  return { last: rows[0] ?? null, lastByOthers: rows.find((row) => row.sender_id !== meId) ?? null };
+}
+
+export default function StudyCirclesPage() {
   const { profile } = useAuth();
-  const [publicRooms, setPublicRooms] = useState<(Room & { memberCount: number, category: string })[]>([]);
+  const meId = profile?.id;
+  const active = profile?.status === "active";
+
+  const [circles, setCircles] = useState<Circle[]>([]);
   const [joined, setJoined] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [latest, setLatest] = useState<LatestPost | null>(null);
+  const [state, setState] = useState<LoadState>("loading");
+  const [loadedAt, setLoadedAt] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [sort, setSort] = useState<DiscoverSort>("members");
+  const [pending, setPending] = useState<Set<string>>(new Set());
   const [showCreate, setShowCreate] = useState(false);
   useNewIntent(() => setShowCreate(true));
-  const [newGroupName, setNewGroupName] = useState("");
-  const [newLocation, setNewLocation] = useState("");
-  const [newContactInfo, setNewContactInfo] = useState("");
-  const [newInvitedPeople, setNewInvitedPeople] = useState("");
-  const [creating, setCreating] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<"trending" | "recommended">("trending");
-
+  /* ─── Load: memberships, circles, their people and the latest posts ─── */
   useEffect(() => {
-    if (!profile || profile.status !== "active") return;
+    if (!meId || !active) return;
+    let live = true;
+
     const load = async () => {
-      const [{ data: rooms }, { data: members }] = await Promise.all([
-        supabase.from("rooms").select("*, room_members(count)").eq("is_public", true).neq("id", "global").order("created_at", { ascending: false }),
-        supabase.from("room_members").select("room_id").eq("user_id", profile.id),
+      const mine = await supabase.from("room_members").select("room_id").eq("user_id", meId);
+      if (mine.error) {
+        if (live) setState("error");
+        return;
+      }
+      const myRoomIds = (Array.isArray(mine.data) ? mine.data : []).map((row) => String(row.room_id));
+
+      const [publicRooms, privateRooms] = await Promise.all([
+        supabase.from("rooms").select("*").eq("is_public", true).neq("id", "global").order("created_at", { ascending: false }),
+        myRoomIds.length
+          ? supabase.from("rooms").select("*").eq("is_public", false).in("id", myRoomIds)
+          : Promise.resolve({ data: [] as Room[], error: null }),
       ]);
-      
-      const parsedRooms = (Array.isArray(rooms) ? rooms : []).map(r => ({
-        ...r,
-        memberCount: r.room_members && r.room_members[0] ? r.room_members[0].count : 0,
-        category: r.location || "General"
-      }));
+      if (publicRooms.error) {
+        if (live) setState("error");
+        return;
+      }
+      const rooms = [
+        ...((publicRooms.data ?? []) as Room[]),
+        // Private circles you belong to; direct chats are rooms too and never show here
+        ...((privateRooms.data ?? []) as Room[]).filter((room) => !isDirectRoom(room)),
+      ];
+      const ids = rooms.map((room) => room.id);
 
-      setPublicRooms(parsedRooms);
-      setJoined(new Set((Array.isArray(members) ? members : []).map((m) => m.room_id)));
-      setLoading(false);
+      const { data: memberData, error: memberError } = ids.length
+        ? await supabase.from("room_members").select("room_id, user_id, profiles:user_id(id, name, avatar_url)").in("room_id", ids)
+        : { data: [], error: null };
+      if (memberError) {
+        if (live) setState("error");
+        return;
+      }
+      const byRoom = new Map<string, CirclePerson[]>();
+      for (const row of (Array.isArray(memberData) ? memberData : []) as unknown as MemberRow[]) {
+        const person: CirclePerson = row.profiles ?? { id: row.user_id, name: "Classmate" };
+        byRoom.set(row.room_id, [...(byRoom.get(row.room_id) ?? []), person]);
+      }
+
+      const joinedIds = ids.filter((id) => myRoomIds.includes(id));
+      const posts = await Promise.all(joinedIds.map((id) => fetchPosts(id, meId)));
+      const lastPost = new Map(joinedIds.map((id, index) => [id, posts[index].last?.created_at ?? null]));
+
+      // The finding: the newest post by someone else, in a circle you joined
+      const newest = posts
+        .map((post) => post.lastByOthers)
+        .filter((post): post is PostRow => Boolean(post))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+      let latestPost: LatestPost | null = null;
+      if (newest) {
+        let senderName = byRoom.get(newest.room_id)?.find((person) => person.id === newest.sender_id)?.name;
+        if (!senderName) {
+          const { data: sender } = await supabase.from("profiles").select("id, name").eq("id", newest.sender_id).maybeSingle();
+          senderName = (sender as { name?: string } | null)?.name;
+        }
+        latestPost = { roomId: newest.room_id, senderName: firstName(senderName), at: newest.created_at };
+      }
+
+      if (!live) return;
+      setCircles(rooms.map((room) => ({ ...room, members: byRoom.get(room.id) ?? [], lastPostAt: lastPost.get(room.id) ?? null })));
+      setJoined(new Set(joinedIds));
+      setLatest(latestPost);
+      setLoadedAt(clockTime(new Date()));
+      setState("ready");
     };
+
     void load();
-  }, [profile]);
+    return () => {
+      live = false;
+    };
+  }, [meId, active, reloadKey]);
 
-  const handleDeleteRoom = async (roomId: string) => {
-    if (!profile?.id) return;
-    if (!window.confirm("Delete this group and all related messages?")) return;
+  const retry = () => {
+    setState("loading");
+    setReloadKey((key) => key + 1);
+  };
 
-    const { error: deleteError } = await supabase.from("rooms").delete().eq("id", roomId).eq("created_by", profile.id);
-    if (deleteError) { setError(deleteError.message); return; }
+  /* ─── Sections ─── */
+  const yours = useMemo(
+    () =>
+      circles
+        .filter((circle) => joined.has(circle.id))
+        // Latest activity first: the last post, or the day a quiet circle was made
+        .sort((a, b) => (b.lastPostAt ?? b.created_at ?? "").localeCompare(a.lastPostAt ?? a.created_at ?? "")),
+    [circles, joined],
+  );
+  const discover = useMemo(
+    () =>
+      circles
+        .filter((circle) => !joined.has(circle.id) && circle.is_public)
+        .sort((a, b) =>
+          sort === "members"
+            ? b.members.length - a.members.length || (b.created_at ?? "").localeCompare(a.created_at ?? "")
+            : (b.created_at ?? "").localeCompare(a.created_at ?? ""),
+        ),
+    [circles, joined, sort],
+  );
 
-    setPublicRooms((current) => current.filter((r) => r.id !== roomId));
-    setJoined((current) => {
+  /** One finding under the title, computed from the rows: the latest post by someone else. */
+  const finding = useMemo(() => {
+    if (!loadedAt) return null;
+    const room = latest ? circles.find((circle) => circle.id === latest.roomId) : undefined;
+    if (latest && room) return `${latest.senderName} posted in ${room.name} ${whenInSentence(latest.at)}.`;
+    if (yours.length) return `You are in ${yours.length} of ${circles.length} circles.`;
+    if (discover.length) return `${discover.length} ${discover.length === 1 ? "circle is" : "circles are"} open to join.`;
+    return "There are no circles yet.";
+  }, [loadedAt, latest, circles, yours.length, discover.length]);
+
+  /* ─── Join and leave: the panel moves between sections as one object ─── */
+  const me: CirclePerson | null = profile ? { id: profile.id, name: profile.name, avatar_url: profile.avatar_url } : null;
+
+  const markPending = (id: string, on: boolean) =>
+    setPending((current) => {
       const next = new Set(current);
-      next.delete(roomId);
+      if (on) next.add(id);
+      else next.delete(id);
       return next;
     });
+
+  const moveIn = (circle: Circle, person: CirclePerson) =>
+    withTransition(() => {
+      setJoined((current) => new Set(current).add(circle.id));
+      setCircles((current) =>
+        current.map((item) =>
+          item.id === circle.id && !item.members.some((member) => member.id === person.id) ? { ...item, members: [...item.members, person] } : item,
+        ),
+      );
+    });
+
+  const moveOut = (circle: Circle, personId: string) =>
+    withTransition(() => {
+      setJoined((current) => {
+        const next = new Set(current);
+        next.delete(circle.id);
+        return next;
+      });
+      setCircles((current) =>
+        current.map((item) => (item.id === circle.id ? { ...item, members: item.members.filter((member) => member.id !== personId) } : item)),
+      );
+    });
+
+  const leave = async (circle: Circle) => {
+    if (!me) return;
+    moveOut(circle, me.id);
+    const { error } = await supabase.from("room_members").delete().eq("room_id", circle.id).eq("user_id", me.id);
+    if (error) {
+      moveIn(circle, me);
+      toast.error(`Couldn't leave ${circle.name}.`, { description: error.message });
+    }
   };
 
-  const handleJoinRoom = async (roomId: string) => {
-    if (!profile) return;
-    const { error: joinError } = await supabase.from("room_members").insert({ room_id: roomId, user_id: profile.id });
-    if (joinError) setError(joinError.message);
-    else setJoined((current) => new Set([...current, roomId]));
+  const join = async (circle: Circle) => {
+    if (!me || pending.has(circle.id)) return;
+    markPending(circle.id, true);
+    moveIn(circle, me);
+    const { error } = await supabase.from("room_members").insert({ room_id: circle.id, user_id: me.id });
+    markPending(circle.id, false);
+    if (error) {
+      moveOut(circle, me.id);
+      toast.error(`Couldn't join ${circle.name}.`, { description: error.message });
+      return;
+    }
+    toast(`Joined ${circle.name}.`, { duration: 5000, action: { label: "Undo", onClick: () => void leave(circle) } });
+    // Posts become readable once you are a member: fill in the last post time
+    const { last } = await fetchPosts(circle.id, me.id);
+    if (last) setCircles((current) => current.map((item) => (item.id === circle.id ? { ...item, lastPostAt: last.created_at } : item)));
   };
 
-  const myGroups = useMemo(() => publicRooms.filter((room) => joined.has(room.id)), [publicRooms, joined]);
-  const discoverRooms = useMemo(() => publicRooms.filter((room) => !joined.has(room.id)), [publicRooms, joined]);
+  /* ─── Create ─── */
+  const removeCreated = async (circle: Circle) => {
+    if (!me) return;
+    withTransition(() => setCircles((current) => current.filter((item) => item.id !== circle.id)));
+    const { error } = await supabase.from("rooms").delete().eq("id", circle.id).eq("created_by", me.id);
+    if (error) {
+      withTransition(() => setCircles((current) => [circle, ...current]));
+      toast.error(`Couldn't remove ${circle.name}.`, { description: error.message });
+    }
+  };
 
-  const sortedDiscover = useMemo(() => {
-    const list = [...discoverRooms];
-    if (activeTab === "recommended") return list.sort((a,b) => b.memberCount - a.memberCount);
-    return list.sort((a,b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime());
-  }, [discoverRooms, activeTab]);
+  const create = async (values: NewCircle): Promise<string | null> => {
+    if (!me) return "Sign in again to create a circle.";
+    const { data, error } = await supabase
+      .from("rooms")
+      .insert({
+        id: slugify(values.name),
+        name: values.name,
+        location: values.subject || null,
+        contact_info: values.description || null,
+        created_by: me.id,
+        is_public: values.isPublic,
+      })
+      .select();
+    if (error) {
+      return error.code === "23505" ? `A circle called ${values.name} already exists. Pick another name.` : `Couldn't create the circle. ${error.message}`;
+    }
+    const inserted = Array.isArray(data) ? (data[0] as Room | undefined) : undefined;
+    if (!inserted) return "Couldn't create the circle. Try again.";
 
-  if (!profile) return <LoadingCard />;
-  if (profile.status !== "active") return <LockedScreen title="Synergy Groups locked" description="Only active users can discover and join groups." />;
+    const { error: memberError } = await supabase.from("room_members").insert({ room_id: inserted.id, user_id: me.id });
+    const circle: Circle = { ...inserted, members: memberError ? [] : [me], lastPostAt: null };
+    setShowCreate(false);
+    withTransition(() => {
+      setCircles((current) => [circle, ...current]);
+      if (!memberError) setJoined((current) => new Set(current).add(circle.id));
+    });
+    toast(`Created ${circle.name}.`, { duration: 5000, action: { label: "Undo", onClick: () => void removeCreated(circle) } });
+    return null;
+  };
+
+  /* ─── Render ─── */
+  if (profile && !active) {
+    return <LockedScreen title="Study Circles locked" description="Only approved accounts can join circles. You'll get in as soon as an admin approves you." />;
+  }
+
+  const hasData = Boolean(loadedAt);
+  const loading = !profile || (state === "loading" && !hasData);
+  const failed = state === "error";
+  const lastUpdated = loadedAt ?? undefined;
+  const findingBar = (
+    <span aria-hidden="true" className="inline-block h-3.5 w-72 max-w-full animate-skeleton rounded-[var(--radius-bar)] bg-[var(--rule)] align-middle motion-reduce:animate-none" />
+  );
 
   return (
     <div>
+      <style>{TRANSITION_CSS}</style>
+
       <PageHeader
         title="Study Circles"
-        description="Discover topics, connect with peers, and collaborate in dedicated community spaces."
-        profile={profile}
-        action={<button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2 rounded-[var(--radius-md)] bg-[var(--accent)] px-4 py-2 text-[0.8125rem] font-bold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] active:scale-[0.98]"><Plus size={16} /> Create Community</button>}
+        finding={finding ?? (loading ? findingBar : undefined)}
+        actions={
+          <Button variant="primary" onClick={() => setShowCreate(true)} disabled={!profile}>
+            <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+            Create circle
+          </Button>
+        }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[1fr_var(--panel-width)]">
-        {/* Main Content Area */}
-        <div className="flex flex-col gap-6 min-w-0">
-          <InlineAlert message={error} tone="error" />
-          {loading && <LoadingCard title="Loading communities..." />}
+      {/* Your circles: 6 + 6, stacking once a panel would fall under 340px */}
+      <section aria-labelledby="your-circles" className="@container">
+        <div className="mb-3 flex min-h-6 items-center gap-2" style={{ viewTransitionName: "circles-yours-head" }}>
+          <h2 id="your-circles" className="text-h2">
+            Your circles
+          </h2>
+          {hasData ? <span className="pill tabular">{yours.length}</span> : null}
+        </div>
+        {failed ? <ErrorBlock what="your circles" lastUpdated={lastUpdated} onRetry={retry} className="mb-3" /> : null}
+        {loading ? (
+          <div className="grid gap-4 @min-[700px]:grid-cols-2">
+            <CirclePanelSkeleton />
+            <CirclePanelSkeleton />
+          </div>
+        ) : yours.length ? (
+          <div className="grid gap-4 @min-[700px]:grid-cols-2">
+            {yours.map((circle) => (
+              <JoinedCirclePanel key={circle.id} circle={circle} />
+            ))}
+          </div>
+        ) : !failed ? (
+          <EmptyState
+            title="You are not in a circle yet."
+            description={discover.length ? "Join one from Discover below." : undefined}
+            action={
+              discover.length ? undefined : (
+                <Button variant="secondary" size="sm" className="-my-1.5" onClick={() => setShowCreate(true)}>
+                  Create circle
+                </Button>
+              )
+            }
+          />
+        ) : null}
+      </section>
 
-          {/* My Communities */}
-          {!loading && myGroups.length > 0 && (
-            <section>
-              <SectionHeader title="My Communities" icon={Users2} iconColor="text-[var(--accent)]" />
-              <div className="grid gap-4 sm:grid-cols-2">
-                {myGroups.map((room) => (
-                  <CommunityCard 
-                    key={room.id} 
-                    room={room} 
-                    isJoined={true} 
-                    isCreator={room.created_by === profile.id}
-                    onDelete={() => handleDeleteRoom(room.id)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Discover */}
-          {!loading && discoverRooms.length > 0 && (
-            <section>
-              <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
-                <h2 className="text-h2 flex items-center gap-2">
-                  <Compass size={18} className="text-[var(--info)]" /> Discover Communities
-                </h2>
-                <div className="flex items-center gap-1 rounded-[var(--radius-md)] bg-[var(--bg-subtle)] p-1">
-                  <TabButton active={activeTab === "trending"} onClick={() => setActiveTab("trending")} icon={<Activity size={13}/>} label="Newest" />
-                  <TabButton active={activeTab === "recommended"} onClick={() => setActiveTab("recommended")} icon={<Star size={13}/>} label="Recommended" />
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {sortedDiscover.map((room) => (
-                  <CommunityCard 
-                    key={room.id} 
-                    room={room} 
-                    isJoined={false} 
-                    onJoin={() => handleJoinRoom(room.id)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {!loading && !myGroups.length && !discoverRooms.length ? (
-            <EmptyState title="No communities yet" description="Be the first to create a space and invite your peers." />
+      {/* Discover: 4 + 4 + 4; two across with the odd one out full width on a tablet */}
+      <section aria-labelledby="discover-circles" className="@container mt-8">
+        <div className="mb-3 flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-2" style={{ viewTransitionName: "circles-discover-head" }}>
+          <div className="flex items-center gap-2">
+            <h2 id="discover-circles" className="text-h2">
+              Discover
+            </h2>
+            {hasData ? <span className="pill tabular">{discover.length}</span> : null}
+          </div>
+          {discover.length > 1 ? (
+            <Segmented
+              label="Sort circles"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: "members", label: "Most members" },
+                { value: "newest", label: "Newest" },
+              ]}
+              className="-my-2.5"
+            />
           ) : null}
         </div>
-
-        {/* Sidebar */}
-        <aside className="flex flex-col gap-4">
-          <Card>
-            <SectionHeader title="Network Stats" icon={Activity} />
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-h1 text-[var(--fg-default)]">{publicRooms.length}</p>
-                <p className="text-caption">Active Groups</p>
-              </div>
-              <div>
-                <p className="text-h1 text-[var(--accent)]">{publicRooms.reduce((acc, room) => acc + (room.memberCount || 0), 0)}</p>
-                <p className="text-caption">Total Members</p>
-              </div>
+        {failed ? <ErrorBlock what="circles to join" lastUpdated={lastUpdated} onRetry={retry} className="mb-3" /> : null}
+        {loading ? (
+          <div className="grid gap-4 @min-[700px]:grid-cols-2 @min-[1052px]:grid-cols-3">
+            <CirclePanelSkeleton withAction />
+            <CirclePanelSkeleton withAction />
+            <div className="@min-[700px]:col-span-2 @min-[1052px]:col-span-1">
+              <CirclePanelSkeleton withAction />
             </div>
-          </Card>
-        </aside>
-      </div>
-
-      {/* Create Community Modal */}
-      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Create Community" maxWidth="md">
-        <form
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!profile) return;
-            setCreating(true);
-            setError(null);
-            const { data, error: insertError } = await supabase.from("rooms").insert({
-              id: slugify(newGroupName),
-              name: newGroupName,
-              location: newLocation.trim() || null,
-              contact_info: newContactInfo.trim() || null,
-              invited_people: newInvitedPeople.trim() || null,
-              created_by: profile.id,
-              is_public: true,
-            }).select();
-
-            if (insertError) {
-              setError(insertError.message);
-            } else {
-              const inserted = Array.isArray(data) ? (data[0] as Room | undefined) : undefined;
-              if (inserted) {
-                const parsedRoom = { ...inserted, memberCount: 1, category: inserted.location || "General" };
-                setPublicRooms((current) => [parsedRoom, ...current]);
-                setJoined((current) => new Set([...current, inserted.id]));
-                await supabase.from("room_members").insert({ room_id: inserted.id, user_id: profile.id });
-              }
-              setShowCreate(false);
-              setNewGroupName("");
-              setNewLocation("");
-              setNewContactInfo("");
-              setNewInvitedPeople("");
-            }
-            setCreating(false);
-          }}
-          className="space-y-3"
-        >
-          <Input value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} placeholder="Community name *" required />
-          <Input value={newLocation} onChange={(e) => setNewLocation(e.target.value)} placeholder="Category / Subject" />
-          <Textarea value={newContactInfo} onChange={(e) => setNewContactInfo(e.target.value)} placeholder="Short description" className="h-20" />
-          <div className="flex gap-3 pt-2">
-            <button type="button" onClick={() => setShowCreate(false)} className="w-full rounded-[var(--radius-md)] border border-[var(--border-default)] py-2.5 text-[0.8125rem] font-bold text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]">Cancel</button>
-            <button type="submit" disabled={creating} className="w-full rounded-[var(--radius-md)] bg-[var(--accent)] py-2.5 text-[0.8125rem] font-bold text-[var(--accent-fg)] transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-60 active:scale-[0.98]">{creating ? "Creating..." : "Create"}</button>
           </div>
-        </form>
-      </Modal>
-    </div>
-  );
-}
-
-function TabButton({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1.5 text-caption font-bold transition-all",
-        active ? "bg-[var(--bg-base)] text-[var(--fg-default)] shadow-sm border border-[var(--border-default)]" : "text-[var(--fg-faint)] hover:text-[var(--fg-default)] border border-transparent"
-      )}
-    >
-      {icon}
-      {label}
-    </button>
-  );
-}
-
-function CommunityCard({ 
-  room, isJoined, isCreator, onJoin, onDelete 
-}: { 
-  room: Room & { memberCount?: number, category?: string }; 
-  isJoined: boolean; 
-  isCreator?: boolean;
-  onJoin?: () => void; 
-  onDelete?: () => void;
-}) {
-  return (
-    <Card hover className="group flex flex-col">
-      <div className="mb-3 flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-h2 truncate group-hover:text-[var(--accent)] transition-colors">{room.name}</h3>
-          <Badge variant="neutral" className="mt-1.5">{room.category || "General"}</Badge>
-        </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-base)] border border-[var(--border-default)] text-[var(--fg-faint)] group-hover:bg-[var(--accent)] group-hover:text-[var(--accent-fg)] transition-colors">
-          <Users2 size={16} />
-        </div>
-      </div>
-      
-      <p className="text-body mb-4 line-clamp-2 min-h-[36px]">
-        {room.contact_info || room.description || "A dedicated space for academic collaboration, sharing resources, and discussions."}
-      </p>
-
-      <div className="mb-4 flex items-center gap-4 text-caption">
-        <div className="flex items-center gap-1.5"><Users2 size={13} className="text-[var(--fg-default)]"/> {room.memberCount || 0} Members</div>
-      </div>
-
-      <div className="mt-auto flex items-center justify-end border-t border-[var(--border-subtle)] pt-3">
-        <div className="flex items-center gap-2">
-          {isCreator && onDelete && (
-            <button
-              onClick={(e) => { e.preventDefault(); onDelete(); }}
-              className="rounded-[var(--radius-md)] p-1.5 text-[var(--fg-faint)] opacity-0 transition-all hover:bg-[var(--error-muted)] hover:text-[var(--error)] group-hover:opacity-100"
-              title="Delete Community"
-            >
-              <Trash2 size={15} />
-            </button>
-          )}
-
-          {isJoined ? (
-            <Link href={`/groups/${room.id}`} className="rounded-[var(--radius-md)] bg-[var(--bg-base)] border border-[var(--border-default)] px-5 py-1.5 text-caption font-bold text-[var(--fg-default)] hover:bg-[var(--bg-subtle)] hover:border-[var(--border-strong)] transition-all active:scale-[0.98]">
-              Enter
-            </Link>
+        ) : discover.length ? (
+          <div className="grid gap-4 @min-[700px]:grid-cols-2 @min-[1052px]:grid-cols-3">
+            {discover.map((circle) => (
+              <div
+                key={circle.id}
+                className="grid @min-[700px]:[&:nth-child(odd):last-child]:col-span-2 @min-[1052px]:[&:nth-child(odd):last-child]:col-span-1"
+              >
+                <DiscoverCirclePanel circle={circle} joining={pending.has(circle.id)} onJoin={() => void join(circle)} />
+              </div>
+            ))}
+          </div>
+        ) : !failed ? (
+          yours.length ? (
+            <EmptyState
+              title="You are in every circle."
+              action={
+                <Button variant="secondary" size="sm" className="-my-1.5" onClick={() => setShowCreate(true)}>
+                  Create circle
+                </Button>
+              }
+            />
           ) : (
-            <button onClick={onJoin} className="rounded-[var(--radius-md)] bg-[var(--accent)] px-5 py-1.5 text-caption font-bold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-all active:scale-[0.98]">
-              Join
-            </button>
-          )}
-        </div>
-      </div>
-    </Card>
+            <EmptyState title="There are no circles to join yet." />
+          )
+        ) : null}
+      </section>
+
+      <CreateCircleDialog open={showCreate} onClose={() => setShowCreate(false)} onCreate={create} />
+    </div>
   );
 }

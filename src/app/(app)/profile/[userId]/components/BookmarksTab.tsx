@@ -1,128 +1,189 @@
-import { useEffect, useState } from "react";
-import { createClientComponentClient } from "@/lib/supabase";
-import { 
-  FileText, Database, Users, Bookmark, BookmarkMinus 
-} from "lucide-react";
-import { EmptyState, LoadingCard } from "@/components/ui/Feedback";
-import type { Profile } from "@/lib/types";
+"use client";
 
-export default function BookmarksTab({ profile }: { profile: Profile }) {
-  const supabase = createClientComponentClient();
-  const [bookmarks, setBookmarks] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+import { useCallback, useEffect, useState } from "react";
+import { FileText, ScrollText, StarOff, Users, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
+import { ButtonLink, IconButton } from "@/components/ui/Button";
+import { EmptyState, ErrorBlock } from "@/components/ui/Feedback";
+import { categoryLabel, courseShort } from "@/lib/labels";
+import { supabase } from "@/lib/supabase";
+import type { Profile } from "@/lib/types";
+import { clockTime, timeAgo } from "@/lib/utils";
+import { plural } from "./data";
+import { ActionRow, RowIcon, RowSkeletons, SettingsSection, SettingsStack } from "./parts";
+
+interface StarRow {
+  id: string;
+  created_at: string;
+  resource_id: string | null;
+  paper_id: string | null;
+  room_id: string | null;
+  resource: { id: string; title: string; category: string } | null;
+  paper: { id: string; subject: string; course_code?: string | null; exam_type: string; year?: number | null } | null;
+  room: { id: string; name: string } | null;
+}
+
+interface Starred {
+  row: StarRow;
+  icon: LucideIcon;
+  title: string;
+  where: string;
+  href?: string;
+}
+
+function describe(row: StarRow): Starred {
+  if (row.resource) {
+    return {
+      row,
+      icon: FileText,
+      title: row.resource.title,
+      where: `Vault, ${categoryLabel(row.resource.category)}`,
+      href: `/vault?file=${encodeURIComponent(row.resource.id)}`,
+    };
+  }
+  if (row.paper) {
+    const code = courseShort(row.paper.course_code ?? "");
+    return {
+      row,
+      icon: ScrollText,
+      title: [code || row.paper.subject, row.paper.exam_type, row.paper.year].filter(Boolean).join(" "),
+      where: code ? `Past papers, ${row.paper.subject}` : "Past papers",
+      href: `/archive?q=${encodeURIComponent(row.paper.course_code || row.paper.subject)}`,
+    };
+  }
+  if (row.room) {
+    return { row, icon: Users, title: row.room.name, where: "Circles", href: `/groups/${encodeURIComponent(row.room.id)}` };
+  }
+  // The starred item was removed or is hidden from this account
+  return { row, icon: FileText, title: "An item that's no longer available", where: "Removed" };
+}
+
+/**
+ * Starred: what the person keeps, newest first, each row opening the item where it lives.
+ * Unstar removes it at once, with Undo in the toast.
+ */
+export default function BookmarksTab({ profile, onChange }: { profile: Profile; onChange?: () => void }) {
+  const [items, setItems] = useState<Starred[] | null>(null);
+  const [error, setError] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const fetchBookmarks = async () => {
-      // Fetch stars and join with related tables
-      const { data, error } = await supabase
-        .from("stars")
-        .select(`
-          id, 
-          created_at,
-          resource_id, paper_id, room_id,
-          resources (id, title, category),
-          exam_papers (id, subject, exam_type),
-          rooms (id, name, description)
-        `)
-        .eq("user_id", profile.id)
-        .order("created_at", { ascending: false });
-
-      if (!error && data) {
-        setBookmarks(data);
-      }
-      setLoading(false);
+    let alive = true;
+    supabase
+      .from("stars")
+      .select(
+        "id, created_at, resource_id, paper_id, room_id, resource:resources!resource_id(id, title, category), paper:exam_papers!paper_id(id, subject, course_code, exam_type, year), room:rooms!room_id(id, name)",
+      )
+      .eq("user_id", profile.id)
+      .order("created_at", { ascending: false })
+      .then(
+        ({ data, error: loadError }) => {
+          if (!alive) return;
+          if (loadError) {
+            setError(true);
+            return;
+          }
+          setItems(((data ?? []) as unknown as StarRow[]).map(describe));
+          setUpdatedAt(new Date());
+          setError(false);
+        },
+        () => {
+          if (alive) setError(true);
+        },
+      );
+    return () => {
+      alive = false;
     };
+  }, [profile.id, attempt]);
 
-    void fetchBookmarks();
-  }, [profile.id]);
+  const retry = useCallback(() => {
+    setError(false);
+    setAttempt((n) => n + 1);
+  }, []);
 
-  const handleUnsave = async (starId: string) => {
-    const { error } = await supabase.from("stars").delete().eq("id", starId);
-    if (!error) {
-      setBookmarks(prev => prev.filter(b => b.id !== starId));
+  const unstar = async (item: Starred) => {
+    const index = items?.indexOf(item) ?? 0;
+    setItems((prev) => prev?.filter((other) => other !== item) ?? prev);
+    const { error: deleteError } = await supabase.from("stars").delete().eq("id", item.row.id);
+    if (deleteError) {
+      setItems((prev) => (prev ? [...prev.slice(0, index), item, ...prev.slice(index)] : prev));
+      toast.error(`Couldn't unstar ${item.title}.`);
+      return;
     }
+    onChange?.();
+    toast(`Unstarred ${item.title}.`, {
+      duration: 5000,
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const { row } = item;
+          const { error: insertError } = await supabase.from("stars").insert({
+            id: row.id,
+            user_id: profile.id,
+            resource_id: row.resource_id,
+            paper_id: row.paper_id,
+            room_id: row.room_id,
+            created_at: row.created_at,
+          });
+          if (insertError) {
+            toast.error(`Couldn't star ${item.title} again.`);
+            return;
+          }
+          setItems((prev) => (prev ? [...prev.slice(0, index), item, ...prev.slice(index)] : prev));
+          onChange?.();
+        },
+      },
+    });
   };
 
-  if (loading) return <LoadingCard />;
+  const files = items?.filter((item) => item.row.resource).length ?? 0;
+  const papers = items?.filter((item) => item.row.paper).length ?? 0;
+  const circles = items?.filter((item) => item.row.room).length ?? 0;
+  const summary = items
+    ? items.length
+      ? `${[files ? plural(files, "file") : "", papers ? plural(papers, "paper") : "", circles ? plural(circles, "circle") : ""].filter(Boolean).join(", ") || plural(items.length, "item")}.`
+      : "Star files and papers to keep them here."
+    : undefined;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between mb-2">
-        <h2 className="text-lg font-bold text-[var(--fg-default)]">Saved Content</h2>
-      </div>
-
-      <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-raised)] overflow-hidden">
-        {bookmarks.length === 0 ? (
-          <div className="p-8">
-            <EmptyState 
-              title="No saved content" 
-              description="Bookmarks help you keep track of useful resources, past papers, and study circles." 
-              action={<a href="/vault" className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-bold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] transition-colors">Explore the Vault</a>}
-            />
-          </div>
+    <SettingsStack>
+      <SettingsSection title="Starred" summary={summary}>
+        {error && !items ? (
+          <ErrorBlock what="starred files" lastUpdated={updatedAt ? clockTime(updatedAt) : undefined} onRetry={retry} />
+        ) : !items ? (
+          <RowSkeletons count={3} />
+        ) : !items.length ? (
+          <EmptyState
+            title="Nothing starred yet."
+            action={
+              <ButtonLink href="/vault" variant="secondary" size="sm">
+                Open the Vault
+              </ButtonLink>
+            }
+          />
         ) : (
-          <div className="divide-y divide-[var(--border-default)]">
-            {bookmarks.map((b) => {
-              let title = "Unknown";
-              let meta = "Unknown";
-              let type = "unknown";
-              let Icon = Bookmark;
-              let color = "text-[var(--fg-muted)]";
-              let bg = "bg-[var(--tint-2)]";
-
-              if (b.resources) {
-                title = b.resources.title;
-                meta = b.resources.category;
-                type = "Resource";
-                Icon = Database;
-                color = "text-[var(--accent)]";
-                bg = "bg-[var(--accent)]/10";
-              } else if (b.exam_papers) {
-                title = b.exam_papers.subject;
-                meta = b.exam_papers.exam_type;
-                type = "Past Paper";
-                Icon = FileText;
-                color = "text-[var(--info)]";
-                bg = "bg-[var(--info-muted)]";
-              } else if (b.rooms) {
-                title = b.rooms.name;
-                meta = "Study Circle";
-                type = "Group";
-                Icon = Users;
-                color = "text-[var(--mod-hub)]";
-                bg = "bg-[var(--mod-hub)]/10";
-              }
-
-              return (
-                <div key={b.id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors hover:bg-[var(--bg-subtle)]">
-                  <div className="flex gap-4 items-center">
-                    <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--border-default)] ${bg} ${color}`}>
-                      <Icon size={20} />
-                    </div>
-                    <div>
-                      <p className="text-base font-bold text-[var(--fg-default)]">{title}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs font-medium text-[var(--fg-muted)]">
-                        <span className="rounded bg-[var(--bg-base)] px-1.5 py-0.5 border border-[var(--border-default)] text-xs">
-                          {type}
-                        </span>
-                        <span>•</span>
-                        <span>{meta}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button 
-                    onClick={() => handleUnsave(b.id)}
-                    className="group flex items-center gap-2 rounded-lg bg-[var(--bg-base)] border border-[var(--border-default)] px-4 py-2 text-xs font-bold text-[var(--fg-muted)] transition-all hover:text-[var(--warning)] hover:border-[var(--warning-border)]"
-                  >
-                    <BookmarkMinus size={14} className="group-hover:fill-[var(--warning)]/20" /> Unsave
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <ul className="space-y-2">
+            {items.map((item) => (
+              <li key={item.row.id}>
+                <ActionRow
+                  href={item.href}
+                  leading={<RowIcon icon={item.icon} />}
+                  title={item.title}
+                  meta={item.where}
+                  muted={!item.href}
+                  trailing={<span className="tabular shrink-0 text-xs text-[var(--muted)]">{timeAgo(item.row.created_at)}</span>}
+                  action={
+                    <IconButton aria-label={`Unstar ${item.title}`} title="Unstar" onClick={() => void unstar(item)}>
+                      <StarOff size={16} strokeWidth={1.5} aria-hidden="true" />
+                    </IconButton>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
-    </div>
+      </SettingsSection>
+    </SettingsStack>
   );
 }

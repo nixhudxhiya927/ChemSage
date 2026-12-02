@@ -15,7 +15,11 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString().split("T")[0];
+/** A local calendar date (not UTC), so "due today" stays today between midnight and 5:30 IST. */
+const inDays = (days: number) => {
+  const d = new Date(Date.now() + days * DAY);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
 /** Tiny inline document so "open file" works offline. */
 const sampleFile = (title: string) => `/demo-file.html#${encodeURIComponent(title)}`;
@@ -63,15 +67,15 @@ export function createDemoDatabase(): DemoDatabase {
   });
 
   const resources: DemoRow[] = [
-    resource("r-aldol", "Aldol condensation — mechanism notes", "Notes", "u-meera", 50 * MIN, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 2.4 * MB, download_count: 41, version: "1.2", tags: ["mechanisms", "carbonyl"], description: "Step-by-step enolate formation, with the crossed-aldol cases from Tuesday's lecture." }),
-    resource("r-lab-manual", "CY1021 Lab manual — quantitative analysis", "Faculty Material", "u-ananya", 3 * DAY, { subject: "Analytical Chemistry", semester: "2", course_code: "CY1021", file_size: 6.8 * MB, download_count: 132, folder_id: "f-lab", tags: ["lab", "titration"] }),
+    resource("r-aldol", "Aldol condensation, mechanism notes", "Notes", "u-meera", 50 * MIN, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 2.4 * MB, download_count: 41, version: "1.2", tags: ["mechanisms", "carbonyl"], description: "Step-by-step enolate formation, with the crossed-aldol cases from Tuesday's lecture." }),
+    resource("r-lab-manual", "CY1021 Lab manual, quantitative analysis", "Faculty Material", "u-ananya", 3 * DAY, { subject: "Analytical Chemistry", semester: "2", course_code: "CY1021", file_size: 6.8 * MB, download_count: 132, folder_id: "f-lab", tags: ["lab", "titration"] }),
     resource("r-thermo", "Thermodynamics problem set 4 (solved)", "Assignments", "u-rohan", 26 * HOUR, { subject: "Physical Chemistry", semester: "2", course_code: "CY1030", file_size: 0.9 * MB, download_count: 58, tags: ["entropy", "gibbs"] }),
     resource("r-nmr", "¹H NMR chemical shift cheat sheet", "References", "u-fatima", 6 * DAY, { subject: "Spectroscopy", semester: "3", course_code: "CY2010", file_size: 0.4 * MB, download_count: 207, folder_id: "f-ref", tags: ["nmr", "tables"] }),
-    resource("r-solid", "Solid state — unit cells and packing", "Notes", DEMO_USER_ID, 4 * DAY, { subject: "Inorganic Chemistry", semester: "1", course_code: "CY1010", file_size: 3.1 * MB, download_count: 64, tags: ["crystals"] }),
-    resource("r-clayden", "Clayden ch. 26 — reading guide", "Books", "u-karthik", 12 * DAY, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 1.6 * MB, download_count: 29 }),
+    resource("r-solid", "Solid state, unit cells and packing", "Notes", DEMO_USER_ID, 4 * DAY, { subject: "Inorganic Chemistry", semester: "1", course_code: "CY1010", file_size: 3.1 * MB, download_count: 64, tags: ["crystals"] }),
+    resource("r-clayden", "Clayden ch. 26, reading guide", "Books", "u-karthik", 12 * DAY, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 1.6 * MB, download_count: 29 }),
     resource("r-kinetics", "Chemical kinetics lab report (sample)", "Lab Reports", "u-meera", 9 * DAY, { subject: "Physical Chemistry", semester: "2", course_code: "CY1031", file_size: 2.2 * MB, download_count: 73, tags: ["lab", "rate law"] }),
     resource("r-point", "Point group flowchart", "References", "u-ananya", 20 * DAY, { subject: "Inorganic Chemistry", semester: "3", course_code: "CY2020", file_size: 0.3 * MB, download_count: 188, folder_id: "f-ref" }),
-    resource("r-sn", "SN1 vs SN2 — comparison table", "Notes", DEMO_USER_ID, 15 * DAY, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 0.5 * MB, download_count: 96, folder_id: "f-s2-org" }),
+    resource("r-sn", "SN1 vs SN2, comparison table", "Notes", DEMO_USER_ID, 15 * DAY, { subject: "Organic Chemistry", semester: "2", course_code: "CY1020", file_size: 0.5 * MB, download_count: 96, folder_id: "f-s2-org" }),
     resource("r-carnot", "Carnot cycle derivation", "Notes", "u-rohan", 17 * DAY, { subject: "Physical Chemistry", semester: "2", course_code: "CY1030", file_size: 1.1 * MB, download_count: 37, folder_id: "f-s2-phy" }),
   ];
 
@@ -117,10 +121,10 @@ export function createDemoDatabase(): DemoDatabase {
   ];
 
   const tasks: DemoRow[] = [
-    { id: "t-1", user_id: DEMO_USER_ID, title: "CY1021 lab report — error analysis", notes: "Propagate burette and balance uncertainty; plot residuals.", priority: "High", status: "In Progress", due_date: inDays(1), created_at: ago(3 * DAY) },
-    { id: "t-2", user_id: DEMO_USER_ID, title: "Quiz 1 prep — solid state", notes: "Packing fractions, Bragg's law problems 1–12.", priority: "High", status: "Pending", due_date: inDays(3), created_at: ago(2 * DAY) },
+    { id: "t-1", user_id: DEMO_USER_ID, title: "CY1021 lab report, error analysis", notes: "Propagate burette and balance uncertainty; plot residuals.", priority: "High", status: "In Progress", due_date: inDays(0), created_at: ago(3 * DAY) },
+    { id: "t-2", user_id: DEMO_USER_ID, title: "Quiz 1 prep, solid state", notes: "Packing fractions, Bragg's law problems 1 to 12.", priority: "High", status: "Pending", due_date: inDays(3), created_at: ago(2 * DAY) },
     { id: "t-3", user_id: DEMO_USER_ID, title: "Thermodynamics problem set 5", notes: "", priority: "Medium", status: "Pending", due_date: inDays(6), created_at: ago(30 * HOUR) },
-    { id: "t-4", user_id: DEMO_USER_ID, title: "Read Clayden ch. 26", notes: "Enolate alkylation — sections 1 to 4.", priority: "Low", status: "Pending", due_date: null, created_at: ago(5 * DAY) },
+    { id: "t-4", user_id: DEMO_USER_ID, title: "Read Clayden ch. 26", notes: "Enolate alkylation, sections 1 to 4.", priority: "Low", status: "Pending", due_date: null, created_at: ago(5 * DAY) },
     { id: "t-5", user_id: DEMO_USER_ID, title: "Submit prelab for kinetics", notes: "", priority: "Medium", status: "Completed", due_date: inDays(-2), created_at: ago(8 * DAY) },
     { id: "t-6", user_id: DEMO_USER_ID, title: "Upload solid state notes to Vault", notes: "", priority: "Low", status: "Completed", due_date: inDays(-4), created_at: ago(9 * DAY) },
   ];
@@ -133,7 +137,7 @@ export function createDemoDatabase(): DemoDatabase {
     { id: "global", name: "Global Hub", description: "Department-wide channel", created_by: "u-ananya", is_public: true, created_at: ago(500 * DAY) },
     { id: "cy1020-organic", name: "CY1020 Organic", description: null, location: "Organic Chemistry", contact_info: "Mechanisms, named reactions and the weekly problem sheet.", created_by: "u-meera", is_public: true, created_at: ago(70 * DAY) },
     { id: "thermo-doubts", name: "Thermo Doubts", description: null, location: "Physical Chemistry", contact_info: "Stuck on a derivation? Post the step you can't justify.", created_by: "u-rohan", is_public: true, created_at: ago(45 * DAY) },
-    { id: "lab-partners", name: "Lab Partners — Batch 25", description: null, location: "Labs", contact_info: "Swap slots, share readings, compare error analysis.", created_by: DEMO_USER_ID, is_public: true, created_at: ago(30 * DAY) },
+    { id: "lab-partners", name: "Lab Partners, Batch 25", description: null, location: "Labs", contact_info: "Swap slots, share readings, compare error analysis.", created_by: DEMO_USER_ID, is_public: true, created_at: ago(30 * DAY) },
     { id: "spectroscopy-club", name: "Spectroscopy Club", description: null, location: "Spectroscopy", contact_info: "One unknown spectrum every Friday. Solve it before Monday.", created_by: "u-fatima", is_public: true, created_at: ago(12 * DAY) },
     { id: "jam-prep", name: "JAM & GATE Prep", description: null, location: "Exams", contact_info: "Previous-year questions and a shared revision calendar.", created_by: "u-karthik", is_public: true, created_at: ago(5 * DAY) },
     { id: dmMeera, name: `DM_${dmMeera}`, description: null, created_by: DEMO_USER_ID, is_public: false, created_at: ago(20 * DAY) },
@@ -163,15 +167,15 @@ export function createDemoDatabase(): DemoDatabase {
   const messages: DemoRow[] = [
     msg("global", "u-ananya", "Reminder: the department seminar moved to **CRC 101**, 4 pm Friday.", 2 * DAY),
     msg("global", "u-karthik", "Is the library open during the quiz week?", 26 * HOUR),
-    msg("global", "u-fatima", "Yes — extended hours till 2 am from Monday.", 25 * HOUR),
+    msg("global", "u-fatima", "Yes, extended hours till 2 am from Monday.", 25 * HOUR),
     msg("global", "u-rohan", "Anyone have the derivation of $\\Delta G = \\Delta H - T\\Delta S$ from the Clausius inequality?", 5 * HOUR),
-    msg("global", "u-meera", "Start from $dS \\geq \\dfrac{\\delta q}{T}$ at constant $T, p$ — full steps are in the Thermo folder in the Vault.", 4.8 * HOUR),
+    msg("global", "u-meera", "Start from $dS \\geq \\dfrac{\\delta q}{T}$ at constant $T, p$; full steps are in the Thermodynamics folder in the Vault.", 4.8 * HOUR),
     msg("global", DEMO_USER_ID, "Thanks, found it. Uploading my solid state notes tonight too.", 4.5 * HOUR),
 
     msg("cy1020-organic", "u-meera", "Does anyone have the mechanism for the aldol condensation lab?", 3 * HOUR),
     msg("cy1020-organic", "u-rohan", "Is it base-catalysed in our procedure, or acid?", 2.9 * HOUR),
-    msg("cy1020-organic", "u-ananya", "Base. NaOH in ethanol — the enolate attacks the second carbonyl, then E1cB dehydration.", 2.7 * HOUR),
-    msg("cy1020-organic", "u-meera", "Just uploaded a worked version to the Vault, under Organic Chemistry I.", 55 * MIN),
+    msg("cy1020-organic", "u-ananya", "Base. NaOH in ethanol, the enolate attacks the second carbonyl, then E1cB dehydration.", 2.7 * HOUR),
+    msg("cy1020-organic", "u-meera", "Just uploaded a worked version to the Vault, under Organic Chemistry I.", 49 * MIN),
     msg("cy1020-organic", DEMO_USER_ID, "Perfect timing, thank you!", 48 * MIN),
 
     msg("lab-partners", "u-rohan", "My titre values: 24.30, 24.35, 24.30 mL. Concordant enough?", 20 * HOUR),
@@ -182,7 +186,7 @@ export function createDemoDatabase(): DemoDatabase {
     msg(dmMeera, "u-meera", "For a difference of two readings it's $\\sqrt{2}\\,\\times 0.05$ mL. Then relative errors add in quadrature.", 1.8 * HOUR),
     msg(dmMeera, DEMO_USER_ID, "That's the bit I was missing. Thanks!", 1.7 * HOUR),
     msg(dmMeera, "u-meera", "Sending you my spreadsheet in a minute.", 12 * MIN),
-    msg(dmMeera, "u-meera", "Also — CRC reading room at 6 for the organic problem sheet?", 8 * MIN),
+    msg(dmMeera, "u-meera", "Also, CRC reading room at 6 for the organic problem sheet?", 8 * MIN),
 
     msg(dmAnanya, "u-ananya", "The 2025 end-sem paper for CY1020 is up in Past Papers now.", 2 * DAY),
     msg(dmAnanya, DEMO_USER_ID, "Brilliant, thank you. Were the solutions released?", 47 * HOUR),
@@ -190,8 +194,8 @@ export function createDemoDatabase(): DemoDatabase {
 
   const notifications: DemoRow[] = [
     { id: "n-1", user_id: DEMO_USER_ID, type: "Messages", title: "New message", message: "Meera Subramanian: CRC reading room at 6 for the organic problem sheet?", is_read: false, created_at: ago(8 * MIN), link: "/hub/u-meera" },
-    { id: "n-2", user_id: DEMO_USER_ID, type: "Resources", title: "New upload", message: "Meera uploaded “Aldol condensation — mechanism notes” to the Vault.", is_read: false, created_at: ago(50 * MIN), link: "/vault" },
-    { id: "n-3", user_id: DEMO_USER_ID, type: "Tasks", title: "Due tomorrow", message: "CY1021 lab report — error analysis is due tomorrow.", is_read: false, created_at: ago(3 * HOUR), link: "/tasks" },
+    { id: "n-2", user_id: DEMO_USER_ID, type: "Resources", title: "New upload", message: "Meera uploaded “Aldol condensation, mechanism notes” to the Vault.", is_read: false, created_at: ago(50 * MIN), link: "/vault" },
+    { id: "n-3", user_id: DEMO_USER_ID, type: "Tasks", title: "Due today", message: "CY1021 lab report, error analysis is due today.", is_read: false, created_at: ago(3 * HOUR), link: "/tasks" },
     { id: "n-4", user_id: DEMO_USER_ID, type: "Admin", title: "Approval needed", message: "2 students are waiting for account approval.", is_read: true, created_at: ago(9 * HOUR), link: "/admin" },
     { id: "n-5", user_id: DEMO_USER_ID, type: "Past Papers", title: "New paper", message: "CY1020 End Sem 2025 was added to Past Papers.", is_read: true, created_at: ago(2 * DAY), link: "/archive" },
     { id: "n-6", user_id: DEMO_USER_ID, type: "Study Circles", title: "New circle", message: "Karthik created “JAM & GATE Prep”.", is_read: true, created_at: ago(5 * DAY), link: "/groups" },
@@ -220,14 +224,82 @@ export function createDemoDatabase(): DemoDatabase {
   ];
 
   const activity_feed: DemoRow[] = [
-    { id: "af-1", user_id: DEMO_USER_ID, action: "uploaded", action_type: "upload", target_type: "resource", target_id: "r-solid", description: "Uploaded “Solid state — unit cells and packing”", details: { title: "Solid state — unit cells and packing" }, created_at: ago(4 * DAY) },
+    { id: "af-1", user_id: DEMO_USER_ID, action: "uploaded", action_type: "upload", target_type: "resource", target_id: "r-solid", description: "Uploaded “Solid state, unit cells and packing”", details: { title: "Solid state, unit cells and packing" }, created_at: ago(4 * DAY) },
     { id: "af-2", user_id: DEMO_USER_ID, action: "joined", action_type: "join", target_type: "room", target_id: "cy1020-organic", description: "Joined CY1020 Organic", details: { name: "CY1020 Organic" }, created_at: ago(20 * DAY) },
     { id: "af-3", user_id: DEMO_USER_ID, action: "starred", action_type: "star", target_type: "resource", target_id: "r-nmr", description: "Starred “¹H NMR chemical shift cheat sheet”", details: { title: "¹H NMR chemical shift cheat sheet" }, created_at: ago(5 * DAY) },
   ];
+
+  assertDemoFigures({ profiles, resources, exam_papers, schedule, tasks, rooms, room_members, messages, notifications, stars, admin_audit_logs });
 
   return {
     profiles, registered_rollnos, folders, resources, exam_papers, past_papers: [], schedule, tasks,
     rooms, room_members, messages, notifications, stars, comments, resource_versions,
     admin_audit_logs, activity_feed,
   };
+}
+
+/**
+ * The figures the screens print must agree with the rows they come from. Every total on a
+ * screen is computed from these rows; these checks catch a dataset edit that would make two
+ * cards disagree. Read the browser console in demo mode: a failed assertion is a broken build.
+ */
+function assertDemoFigures(db: Record<string, DemoRow[]>) {
+  const sum = (rows: DemoRow[], key: string) => rows.reduce((total, row) => total + Number(row[key] ?? 0), 0);
+  const count = (rows: DemoRow[], test: (row: DemoRow) => boolean) => rows.filter(test).length;
+  const { profiles, resources, exam_papers, schedule, tasks, rooms, room_members, messages, notifications, stars, admin_audit_logs } = db;
+
+  // People: 8 profiles, 6 active and 2 waiting for approval
+  console.assert(profiles.length === 8, "profiles: expected 8");
+  console.assert(count(profiles, (p) => p.status === "active") + count(profiles, (p) => p.status === "pending") === profiles.length, "profiles: active + waiting must be all");
+  console.assert(count(profiles, (p) => p.status === "pending") === 2, "profiles: expected 2 waiting");
+
+  // Tasks: To do 3, In progress 1, Done 2; the columns add up to the board
+  const todo = count(tasks, (t) => t.status === "Pending");
+  const doing = count(tasks, (t) => t.status === "In Progress");
+  const done = count(tasks, (t) => t.status === "Completed");
+  console.assert(todo === 3 && doing === 1 && done === 2 && todo + doing + done === tasks.length, "tasks: columns must sum to 6");
+
+  // Vault: 10 files, 19.3 MB and 925 downloads, summed from the rows as displayed
+  const mbShown = resources.map((r) => Math.round((Number(r.file_size) / MB) * 10) / 10);
+  console.assert(resources.length === 10, "vault: expected 10 files");
+  console.assert(Math.round(mbShown.reduce((a, b) => a + b, 0) * 10) / 10 === 19.3, "vault: sizes must sum to 19.3 MB");
+  console.assert(sum(resources, "download_count") === 925, "vault: downloads must sum to 925");
+
+  // Past papers: 8 papers, 854 downloads, and the subject totals add up to it
+  const bySubject = new Map<string, number>();
+  for (const paper of exam_papers) bySubject.set(String(paper.subject), (bySubject.get(String(paper.subject)) ?? 0) + Number(paper.download_count));
+  console.assert(exam_papers.length === 8 && sum(exam_papers, "download_count") === 854, "papers: expected 8 papers and 854 downloads");
+  console.assert([...bySubject.values()].reduce((a, b) => a + b, 0) === 854, "papers: subject totals must sum to 854");
+
+  // Timetable: 14 entries, 7 lectures + 2 labs + 5 tutorials, 1,020 min a week, 340 min of lab
+  const minutes = (row: DemoRow) => {
+    const [sh, sm] = String(row.start_time).split(":").map(Number);
+    const [eh, em] = String(row.end_time).split(":").map(Number);
+    return eh * 60 + em - (sh * 60 + sm);
+  };
+  const lectures = count(schedule, (c) => c.type === "Lecture");
+  const labs = count(schedule, (c) => c.type === "Lab");
+  const tutorials = count(schedule, (c) => c.type === "Tutorial");
+  console.assert(schedule.length === 14 && lectures === 7 && labs === 2 && tutorials === 5, "timetable: expected 7 lectures, 2 labs, 5 tutorials");
+  console.assert(schedule.reduce((t, c) => t + minutes(c), 0) === 1020, "timetable: classes must add up to 17 h");
+  console.assert(schedule.filter((c) => c.type === "Lab").reduce((t, c) => t + minutes(c), 0) === 340, "timetable: labs must add up to 5 h 40 min");
+
+  // Circles: 5 public circles with 17 members between them
+  const circles = rooms.filter((r) => r.is_public && r.id !== "global");
+  const circleMembers = room_members.filter((m) => circles.some((c) => c.id === m.room_id)).length;
+  console.assert(circles.length === 5 && circleMembers === 17, "circles: expected 5 circles and 17 members");
+
+  // Chats: the Global Hub has 6 messages from 6 people
+  const hub = messages.filter((m) => m.room_id === "global");
+  console.assert(hub.length === 6 && new Set(hub.map((m) => m.sender_id)).size === 6, "hub: expected 6 messages from 6 people");
+
+  // Unread: the bell counts 3 unread notifications, of 6
+  console.assert(notifications.length === 6 && count(notifications, (n) => !n.is_read) === 3, "notifications: expected 3 unread of 6");
+
+  // Starred: 3, as 2 files and 1 paper
+  console.assert(stars.length === 3 && count(stars, (s) => Boolean(s.resource_id)) === 2 && count(stars, (s) => Boolean(s.paper_id)) === 1, "stars: expected 2 files and 1 paper");
+
+  // Admin: 18 files = 10 in the Vault + 8 papers; 2 audit entries
+  console.assert(resources.length + exam_papers.length === 18, "admin: files must be 10 + 8");
+  console.assert(admin_audit_logs.length === 2, "admin: expected 2 audit entries");
 }

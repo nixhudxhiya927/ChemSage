@@ -1,206 +1,211 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, Clock, Download, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/PageHeader";
+import { BondLegend, BondWeek, type BondClass, type BondWeekDay } from "@/components/bond/BondLine";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, InlineAlert, LockedScreen, Skeleton } from "@/components/ui/Feedback";
-import { Input, Label, Select } from "@/components/ui/Input";
-import { Modal } from "@/components/ui/Modal";
+import { EmptyState, ErrorBlock, LockedScreen } from "@/components/ui/Feedback";
+import { PageHeader } from "@/components/ui/Kit";
+import { ConfirmDialog } from "@/components/ui/Modal";
+import { useNewIntent } from "@/lib/intent";
+import { courseShort } from "@/lib/labels";
 import { createClientComponentClient } from "@/lib/supabase";
 import type { ScheduleEntry } from "@/lib/types";
-import { cn, formatTime, minutesOf } from "@/lib/utils";
+import { clockTime, cn, formatTime, minutesOf, shortDate } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
-import { useNewIntent } from "@/lib/intent";
+import { ActionMenu } from "../tasks/ActionMenu";
+import { ClassDialog, type ClassForm } from "./ClassDialog";
+import { DAYS, buildCalendar, dayOf, hhmm, inputTime, isDay, minutesNow, plannerFinding, toBond, weekTotals, type DayName } from "./model";
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const WEEKDAY_INDEX = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const supabase = createClientComponentClient();
+const UNDO_MS = 5000;
 
-type EntryType = ScheduleEntry["type"];
-type FormState = Pick<ScheduleEntry, "subject" | "type" | "room_no" | "day_of_week" | "start_time" | "end_time">;
+const blankForm = (day: DayName, start = "09:00", end = "09:50"): ClassForm => ({
+  subject: "",
+  type: "Lecture",
+  room_no: "",
+  day_of_week: day,
+  start_time: start,
+  end_time: end,
+});
 
-/** Black and white: the kind of class is told apart by outline and fill, not hue. */
-const TYPE_STYLE: Record<EntryType, { label: string; block: string; swatch: string }> = {
-  Lecture: {
-    label: "Lecture",
-    block: "border border-[var(--border-strong)] bg-[var(--bg-base)]",
-    swatch: "border border-[var(--fg-default)]",
-  },
-  Lab: {
-    label: "Lab",
-    block: "border border-transparent bg-[var(--bg-muted)]",
-    swatch: "bg-[var(--bg-muted)]",
-  },
-  Tutorial: {
-    label: "Tutorial",
-    block: "border border-dashed border-[var(--fg-muted)] bg-[var(--bg-base)]",
-    swatch: "border border-dashed border-[var(--fg-default)]",
-  },
-};
-
-const todayName = () => WEEKDAY_INDEX[new Date().getDay()];
-const emptyForm = (day = "Monday"): FormState => ({ subject: "", type: "Lecture", room_no: "", day_of_week: day, start_time: "09:00", end_time: "09:50" });
-const hhmm = (value: string) => value.slice(0, 5);
-
-/** Weekly-repeating calendar file for the timetable, importable into Google Calendar, Outlook or iOS. */
-function buildCalendar(entries: ScheduleEntry[]) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const today = new Date();
-  const stamp = `${today.getUTCFullYear()}${pad(today.getUTCMonth() + 1)}${pad(today.getUTCDate())}T000000Z`;
-  const escape = (text: string) => text.replace(/[\\;,]/g, (m) => `\\${m}`).replace(/\n/g, "\\n");
-
-  const events = entries.map((entry) => {
-    // First occurrence on or after today
-    const offset = (WEEKDAY_INDEX.indexOf(entry.day_of_week) - today.getDay() + 7) % 7;
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-    const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
-    const time = (value: string) => value.replace(":", "").slice(0, 4) + "00";
-    return [
-      "BEGIN:VEVENT",
-      `UID:${entry.id}@chemsage`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART:${day}T${time(entry.start_time)}`,
-      `DTEND:${day}T${time(entry.end_time)}`,
-      "RRULE:FREQ=WEEKLY",
-      `SUMMARY:${escape(`${entry.subject} (${entry.type})`)}`,
-      `LOCATION:${escape(entry.room_no)}`,
-      "END:VEVENT",
-    ].join("\r\n");
-  });
-
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ChemSAGE//Class Planner//EN", "CALSCALE:GREGORIAN", ...events, "END:VCALENDAR"].join("\r\n");
+/** The clock, ticking each 30 s so the now-line and the finding keep up. */
+function useClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
 }
 
 export default function ClassPlannerPage() {
   const { profile } = useAuth();
+  const now = useClock();
   const [entries, setEntries] = useState<ScheduleEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedDay, setSelectedDay] = useState(todayName);
+  const [failed, setFailed] = useState(false);
+  const [lastLoaded, setLastLoaded] = useState<Date | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const [seed, setSeed] = useState<ClassForm>(() => blankForm("Monday"));
   const [editing, setEditing] = useState<ScheduleEntry | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(emptyForm());
-  const [saving, setSaving] = useState(false);
+  const [confirmEntry, setConfirmEntry] = useState<ScheduleEntry | null>(null);
 
-  useEffect(() => {
-    if (!profile || profile.status !== "active") return;
-
-    const loadSchedule = async () => {
-      const { data, error: loadError } = await supabase
+  /* ─── Load the shared batch timetable ─── */
+  const loadSchedule = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
         .from("schedule")
         .select("*, user:profiles(id, name)")
         .order("start_time", { ascending: true });
-      if (loadError) setError(loadError.message);
-      setEntries(Array.isArray(data) ? (data as ScheduleEntry[]) : []);
+      if (error) {
+        setFailed(true);
+      } else {
+        setEntries(Array.isArray(data) ? (data as ScheduleEntry[]) : []);
+        setFailed(false);
+        setLastLoaded(new Date());
+      }
+    } catch {
+      setFailed(true);
+    } finally {
       setLoading(false);
-    };
+    }
+  }, []);
 
+  useEffect(() => {
+    if (!profile || profile.status !== "active") return;
     void loadSchedule();
-  }, [profile]);
+  }, [profile, loadSchedule]);
 
-  const byDay = useMemo(() => {
-    const groups: Record<string, ScheduleEntry[]> = Object.fromEntries(DAYS.map((day) => [day, []]));
-    for (const entry of entries) groups[entry.day_of_week]?.push(entry);
-    for (const day of DAYS) groups[day].sort((a, b) => minutesOf(a.start_time) - minutesOf(b.start_time));
-    return groups;
-  }, [entries]);
+  const retry = () => {
+    if (!entries.length) setLoading(true);
+    setFailed(false);
+    void loadSchedule();
+  };
 
-  const weeklyMinutes = useMemo(() => entries.reduce((total, e) => total + Math.max(0, minutesOf(e.end_time) - minutesOf(e.start_time)), 0), [entries]);
-  const today = todayName();
+  /* ─── The week as bond-line rows ─── */
+  const today = dayOf(now);
+  const days = useMemo<BondWeekDay[]>(
+    () =>
+      DAYS.map((day, index) => ({
+        key: day,
+        label: day,
+        date: day === today ? shortDate(now) : undefined,
+        isToday: day === today,
+        isWeekend: index >= 5,
+        classes: entries
+          .filter((entry) => entry.day_of_week === day)
+          .sort((a, b) => minutesOf(a.start_time) - minutesOf(b.start_time))
+          .map((entry) => toBond(entry, profile?.id)),
+      })),
+    [entries, today, now, profile?.id],
+  );
+  const kinds = useMemo(() => Array.from(new Set(days.flatMap((day) => day.classes.map((c) => c.kind)))), [days]);
 
-  // Show weekend columns only when something is scheduled on them
-  const visibleDays = DAYS.filter((day, index) => index < 5 || byDay[day].length > 0);
-
-  /** Classes on the form's day whose times overlap the form's times. */
-  const clashes = useMemo(() => {
-    const start = minutesOf(form.start_time);
-    const end = minutesOf(form.end_time);
-    return (byDay[form.day_of_week] ?? []).filter(
-      (entry) => entry.id !== editing?.id && minutesOf(entry.start_time) < end && minutesOf(entry.end_time) > start,
-    );
-  }, [byDay, form, editing]);
-
-  const timesInvalid = minutesOf(form.end_time) <= minutesOf(form.start_time);
-
-  const openNew = (day = selectedDay) => {
+  /* ─── Add and edit ─── */
+  const openNew = (form: ClassForm = blankForm(today)) => {
     setEditing(null);
-    setForm(emptyForm(day));
-    setFormOpen(true);
+    setSeed(form);
+    setFormKey((key) => key + 1);
+    setDialogOpen(true);
   };
 
   useNewIntent(() => openNew());
 
   const openEdit = (entry: ScheduleEntry) => {
     setEditing(entry);
-    setForm({
+    setSeed({
       subject: entry.subject,
       type: entry.type,
       room_no: entry.room_no,
-      day_of_week: entry.day_of_week,
+      day_of_week: isDay(entry.day_of_week) ? entry.day_of_week : today,
       start_time: hhmm(entry.start_time),
       end_time: hhmm(entry.end_time),
     });
-    setFormOpen(true);
+    setFormKey((key) => key + 1);
+    setDialogOpen(true);
   };
 
-  const handleSave = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!profile || timesInvalid) return;
-    setSaving(true);
+  const onSelectClass = (bond: BondClass) => {
+    const entry = entries.find((item) => item.id === bond.id);
+    if (entry) openEdit(entry);
+  };
 
-    const payload = { ...form, subject: form.subject.trim(), room_no: form.room_no.trim() };
+  const onCreate = (day: BondWeekDay, start: number, end: number) => {
+    if (!isDay(day.key)) return;
+    openNew(blankForm(day.key, inputTime(start), inputTime(end)));
+  };
+
+  const saveClass = async (form: ClassForm) => {
+    if (!profile) return false;
+    const name = courseShort(form.subject);
 
     if (editing) {
-      const { data, error: updateError } = await supabase.from("schedule").update(payload).eq("id", editing.id).select().single();
-      if (updateError) toast.error("Couldn't save the class", { description: updateError.message });
-      else {
-        setEntries((current) => current.map((entry) => (entry.id === editing.id ? { ...entry, ...(data as ScheduleEntry) } : entry)));
-        toast.success("Class updated");
-        setFormOpen(false);
+      const { data, error } = await supabase.from("schedule").update(form).eq("id", editing.id).select().single();
+      if (error) {
+        toast.error("Couldn't save the class.", { description: error.message });
+        return false;
       }
-    } else {
-      const { data, error: insertError } = await supabase.from("schedule").insert({ ...payload, user_id: profile.id }).select().single();
-      if (insertError) toast.error("Couldn't add the class", { description: insertError.message });
-      else {
-        setEntries((current) => [...current, { ...(data as ScheduleEntry), user: { id: profile.id, name: profile.name } }]);
-        setSelectedDay(payload.day_of_week);
-        toast.success("Class added", { description: `${payload.subject}, ${payload.day_of_week} at ${formatTime(payload.start_time)}` });
-        setFormOpen(false);
-      }
+      setEntries((current) => current.map((entry) => (entry.id === editing.id ? { ...entry, ...(data as ScheduleEntry) } : entry)));
+      toast(`Saved ${name}.`);
+      return true;
     }
-    setSaving(false);
+
+    const { data, error } = await supabase
+      .from("schedule")
+      .insert({ ...form, user_id: profile.id })
+      .select()
+      .single();
+    if (error || !data) {
+      toast.error("Couldn't add the class.", { description: error?.message });
+      return false;
+    }
+    setEntries((current) => [...current, { ...(data as ScheduleEntry), user: { id: profile.id, name: profile.name } }]);
+    toast(`Added ${name} on ${form.day_of_week} at ${formatTime(form.start_time)}.`);
+    return true;
   };
 
-  const handleDelete = async (entry: ScheduleEntry) => {
+  const askDelete = (entry: ScheduleEntry) => {
+    setDialogOpen(false);
+    setConfirmEntry(entry);
+  };
+
+  const deleteClass = async (entry: ScheduleEntry) => {
+    setConfirmEntry(null);
     setEntries((current) => current.filter((item) => item.id !== entry.id));
-    setFormOpen(false);
-    const { error: deleteError } = await supabase.from("schedule").delete().eq("id", entry.id);
-    if (deleteError) {
+    const { error } = await supabase.from("schedule").delete().eq("id", entry.id);
+    if (error) {
       setEntries((current) => [...current, entry]);
-      toast.error("Couldn't remove the class", { description: deleteError.message });
+      toast.error("Couldn't delete the class.", { description: error.message });
       return;
     }
-    toast("Class removed", {
-      description: entry.subject,
+    toast(`Deleted ${courseShort(entry.subject)}.`, {
+      duration: UNDO_MS,
       action: {
         label: "Undo",
         onClick: async () => {
           if (!profile) return;
           const { subject, type, room_no, day_of_week, start_time, end_time } = entry;
-          const { data } = await supabase
+          const { data, error: restoreError } = await supabase
             .from("schedule")
             .insert({ subject, type, room_no, day_of_week, start_time, end_time, user_id: profile.id })
             .select()
             .single();
-          if (data) setEntries((current) => [...current, data as ScheduleEntry]);
+          if (restoreError || !data) {
+            toast.error("Couldn't restore the class.", { description: restoreError?.message });
+            return;
+          }
+          setEntries((current) => [...current, { ...(data as ScheduleEntry), user: { id: profile.id, name: profile.name } }]);
         },
       },
     });
   };
 
+  /* ─── Export ─── */
   const exportCalendar = () => {
+    if (!entries.length) return;
     const blob = new Blob([buildCalendar(entries)], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -208,289 +213,168 @@ export default function ClassPlannerPage() {
     link.download = "chemsage-timetable.ics";
     link.click();
     URL.revokeObjectURL(url);
-    toast.success("Timetable exported", { description: "Open the .ics file to add every class to your calendar." });
+    toast(`Exported ${entries.length} ${entries.length === 1 ? "class" : "classes"}.`);
   };
 
-  if (!profile) return <PlannerSkeleton />;
-  if (profile.status !== "active") return <LockedScreen title="Class planner locked" description="Only approved accounts can manage a timetable." />;
+  /* ─── Render ─── */
+  if (profile && profile.status !== "active") {
+    return <LockedScreen title="Class planner locked" description="Only approved accounts can manage a timetable." />;
+  }
+
+  const showSkeleton = !profile || (loading && !entries.length);
+  const updated = lastLoaded ? clockTime(lastLoaded) : undefined;
+  const finding = showSkeleton ? (
+    <span aria-hidden="true" className="skeleton inline-block h-4 w-72 max-w-full align-middle" />
+  ) : failed && !entries.length ? undefined : (
+    plannerFinding(entries, now)
+  );
 
   return (
     <div>
       <PageHeader
         title="Class Planner"
-        description="The batch timetable of lectures, labs and tutorials, kept up to date by everyone. Click a class to edit it."
-        action={
+        finding={finding}
+        actions={
           <>
-            <Button variant="secondary" onClick={exportCalendar} disabled={!entries.length}>
-              <Download size={16} /> Export to calendar
+            <Button variant="secondary" className="max-sm:hidden" onClick={exportCalendar} disabled={!entries.length}>
+              <Download size={16} strokeWidth={1.5} aria-hidden="true" />
+              Export to calendar
             </Button>
-            <Button onClick={() => openNew()}>
-              <Plus size={16} /> Add class
+            <Button variant="primary" onClick={() => openNew()}>
+              <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+              Add class
             </Button>
+            <ActionMenu
+              className="sm:hidden"
+              label="More planner actions"
+              groups={[{ items: [{ key: "export", label: "Export to calendar", onSelect: exportCalendar, disabled: !entries.length }] }]}
+            />
           </>
         }
       />
 
-      <InlineAlert message={error} className="mb-5" />
-
-      {loading ? (
-        <PlannerSkeleton />
-      ) : entries.length === 0 ? (
-        <EmptyState
-          icon={CalendarDays}
-          title="Your timetable is empty"
-          description="Add your lectures, labs and tutorials once, and the dashboard will tell you where to be each day."
-          action={
-            <Button onClick={() => openNew("Monday")}>
-              <Plus size={16} /> Add your first class
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          {/* Week summary */}
-          <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-[var(--fg-muted)]">
-            <span>
-              <strong className="tabular text-[var(--fg-default)]">{entries.length}</strong> classes a week
-            </span>
-            <span>
-              <strong className="tabular text-[var(--fg-default)]">{Math.round((weeklyMinutes / 60) * 10) / 10}</strong> hours of contact time
-            </span>
-            <span className="ml-auto hidden items-center gap-5 sm:flex">
-              {(Object.keys(TYPE_STYLE) as EntryType[]).map((type) => (
-                <span key={type} className="flex items-center gap-2">
-                  <span aria-hidden="true" className={cn("h-3 w-4 rounded-[3px]", TYPE_STYLE[type].swatch)} />
-                  {TYPE_STYLE[type].label}
-                </span>
-              ))}
-            </span>
-          </div>
-
-          {/* Phone: one day at a time */}
-          <div className="lg:hidden">
-            <div role="tablist" aria-label="Day" className="scrollbar-hide -mx-[var(--page-pad)] mb-4 flex gap-1.5 overflow-x-auto px-[var(--page-pad)]">
-              {DAYS.map((day) => {
-                const selected = day === selectedDay;
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setSelectedDay(day)}
-                    className={cn(
-                      "flex min-w-[3.25rem] shrink-0 flex-col items-center rounded-[var(--radius-md)] border px-2 py-2 transition-colors",
-                      selected ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]" : "border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-muted)]",
-                    )}
-                  >
-                    <span className="text-xs font-semibold">{day.slice(0, 3)}</span>
-                    <span className={cn("tabular mt-0.5 text-xs", selected ? "opacity-80" : "text-[var(--fg-faint)]")}>
-                      {byDay[day].length || "–"}
-                    </span>
-                    {day === today ? <span aria-label="Today" className={cn("mt-1 h-1 w-1 rounded-full", selected ? "bg-[var(--accent-fg)]" : "bg-[var(--accent)]")} /> : <span className="mt-1 h-1" />}
-                  </button>
-                );
-              })}
+      {/* The view's one white inner card: the week drawn as bond-line rows */}
+      <section aria-labelledby="planner-week-title" className="inner-card @container">
+        <h2 id="planner-week-title" className="sr-only">
+          Week
+        </h2>
+        <div className="pb-3 pt-2 @max-[640px]:px-4 @max-[640px]:pt-4">
+          {showSkeleton ? (
+            <WeekSkeleton />
+          ) : failed && !entries.length ? (
+            <div className="px-4 py-3 @max-[640px]:px-0">
+              <ErrorBlock what="the timetable" lastUpdated={updated} onRetry={retry} />
             </div>
-            <DayList day={selectedDay} entries={byDay[selectedDay]} isToday={selectedDay === today} onEdit={openEdit} onAdd={() => openNew(selectedDay)} />
-          </div>
+          ) : (
+            <>
+              {failed ? (
+                <div className="px-4 pb-2 @max-[640px]:px-0">
+                  <ErrorBlock what="the timetable" lastUpdated={updated} onRetry={retry} />
+                </div>
+              ) : null}
+              {!entries.length ? (
+                <div className="px-4 pb-3 @max-[640px]:px-0">
+                  <EmptyState
+                    title="No classes yet."
+                    action={
+                      <Button variant="secondary" size="sm" onClick={() => openNew()}>
+                        Add class
+                      </Button>
+                    }
+                  />
+                </div>
+              ) : null}
+              {/* The card draws its own legend row underneath, so the week's built-in one is hidden */}
+              <BondWeek days={days} now={minutesNow(now)} onSelectClass={onSelectClass} onCreate={onCreate} className="[&_ul]:hidden" />
+            </>
+          )}
+        </div>
+      </section>
 
-          {/* Desktop: the whole week */}
-          {/* One row per day; the day's classes run left to right in time order */}
-          <div className="hidden border-t border-[var(--fg-default)] lg:block">
-            {visibleDays.map((day) => {
-              const isToday = day === today;
-              return (
-                <section key={day} aria-label={day} className="grid grid-cols-[10rem_minmax(0,1fr)] gap-8 border-b border-[var(--border-default)] py-6">
-                  <div>
-                    <h2 className="font-display text-lg font-semibold">{day}</h2>
-                    <p className="mt-1 text-sm text-[var(--fg-muted)]">
-                      {isToday ? "Today" : byDay[day].length ? `${byDay[day].length} ${byDay[day].length === 1 ? "class" : "classes"}` : "Free"}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => openNew(day)}
-                      className="mt-3 inline-flex items-center gap-1.5 text-sm text-[var(--fg-muted)] underline-offset-4 hover:text-[var(--fg-default)] hover:underline"
-                    >
-                      <Plus size={14} /> Add
-                    </button>
-                  </div>
-                  {byDay[day].length === 0 ? (
-                    <p className="self-center text-[0.9375rem] text-[var(--fg-faint)]">No classes</p>
-                  ) : (
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-3">
-                      {byDay[day].map((entry) => (
-                        <ClassBlock key={entry.id} entry={entry} onEdit={openEdit} />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </>
-      )}
+      {/* Legend row under the card: the three bonds and the week totals */}
+      <div className="mt-3 flex min-h-5 flex-wrap items-center gap-x-6 gap-y-1 px-1 text-xs text-[var(--muted)]">
+        {showSkeleton ? (
+          <span aria-hidden="true" className="skeleton block h-3 w-80 max-w-full" />
+        ) : entries.length ? (
+          <>
+            <BondLegend kinds={kinds} />
+            <p className="tabular">{weekTotals(entries)}</p>
+          </>
+        ) : null}
+      </div>
 
-      {/* Add / edit */}
-      <Modal open={formOpen} onClose={() => setFormOpen(false)} title={editing ? "Edit class" : "Add a class"} sheet maxWidth="md">
-        <form className="space-y-4" onSubmit={handleSave}>
-          <div>
-            <Label htmlFor="class-subject">Course</Label>
-            <Input id="class-subject" value={form.subject} onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))} placeholder="e.g. CY1020 Organic Chemistry" required maxLength={120} />
-          </div>
+      <ClassDialog
+        open={dialogOpen}
+        formKey={formKey}
+        seed={seed}
+        editing={editing}
+        entries={entries}
+        viewerId={profile?.id}
+        onClose={() => setDialogOpen(false)}
+        onSave={saveClass}
+        onDelete={askDelete}
+      />
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="class-type">Type</Label>
-              <Select id="class-type" value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as EntryType }))}>
-                <option>Lecture</option>
-                <option>Lab</option>
-                <option>Tutorial</option>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="class-room">Room</Label>
-              <Input id="class-room" value={form.room_no} onChange={(e) => setForm((f) => ({ ...f, room_no: e.target.value }))} placeholder="e.g. CRC 101" required maxLength={60} />
-            </div>
-          </div>
-
-          <div>
-            <Label>Day</Label>
-            <div role="radiogroup" aria-label="Day" className="grid grid-cols-7 gap-1">
-              {DAYS.map((day) => (
-                <button
-                  key={day}
-                  type="button"
-                  role="radio"
-                  aria-checked={form.day_of_week === day}
-                  aria-label={day}
-                  onClick={() => setForm((f) => ({ ...f, day_of_week: day }))}
-                  className={cn(
-                    "rounded-[var(--radius-md)] border py-2 text-xs font-semibold transition-colors",
-                    form.day_of_week === day
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]"
-                      : "border-[var(--border-default)] text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg-default)]",
-                  )}
-                >
-                  {day.slice(0, 2)}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="class-start">Starts</Label>
-              <Input id="class-start" type="time" value={form.start_time} onChange={(e) => setForm((f) => ({ ...f, start_time: e.target.value }))} required />
-            </div>
-            <div>
-              <Label htmlFor="class-end">Ends</Label>
-              <Input id="class-end" type="time" value={form.end_time} onChange={(e) => setForm((f) => ({ ...f, end_time: e.target.value }))} required error={timesInvalid} />
-            </div>
-          </div>
-
-          {editing?.user && editing.user.id !== profile.id ? (
-            <p className="text-xs text-[var(--fg-muted)]">Added by <span className="font-semibold text-[var(--fg-default)]">{editing.user.name}</span>. Changes are visible to everyone.</p>
-          ) : null}
-
-          {timesInvalid ? <InlineAlert message="The class has to end after it starts." /> : null}
-          {!timesInvalid && clashes.length > 0 ? (
-            <div className="flex items-start gap-2.5 rounded-[var(--radius-md)] border border-[var(--warning-border)] bg-[var(--warning-muted)] px-3.5 py-2.5 text-[0.8125rem] font-medium text-[var(--warning)]">
-              <AlertTriangle size={16} className="mt-px shrink-0" />
-              <span>
-                Clashes with {clashes.map((c) => `${c.subject} (${formatTime(c.start_time)})`).join(", ")}. You can still save it.
-              </span>
-            </div>
-          ) : null}
-
-          <div className="flex gap-2 pt-1">
-            {editing ? (
-              <Button variant="danger-ghost" onClick={() => handleDelete(editing)} className="mr-auto">
-                <Trash2 size={15} /> Remove
-              </Button>
-            ) : null}
-            <Button variant="secondary" onClick={() => setFormOpen(false)} className={editing ? "" : "flex-1"}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={saving} disabled={timesInvalid || !form.subject.trim() || !form.room_no.trim()} className={editing ? "" : "flex-1"}>
-              {editing ? "Save changes" : "Add class"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <ConfirmDialog
+        open={confirmEntry != null}
+        onClose={() => setConfirmEntry(null)}
+        onConfirm={() => confirmEntry && void deleteClass(confirmEntry)}
+        title={confirmEntry ? `Delete ${courseShort(confirmEntry.subject)} on ${confirmEntry.day_of_week}?` : "Delete class?"}
+        description="It leaves the shared timetable for everyone in the batch. You can undo for 5 seconds."
+        confirmLabel="Delete class"
+      />
     </div>
   );
 }
 
-/* ─── Pieces ─────────────────────────────────────────────────────────────── */
+/* ═══ Loading: the week at its real pitch ═══════════════════════════════════ */
 
-function ClassBlock({ entry, onEdit }: { entry: ScheduleEntry; onEdit: (entry: ScheduleEntry) => void }) {
-  const style = TYPE_STYLE[entry.type] ?? TYPE_STYLE.Lecture;
-  return (
-    <button
-      type="button"
-      onClick={() => onEdit(entry)}
-      className={cn(
-        "group relative w-full overflow-hidden rounded-[var(--radius-md)] px-4 py-3.5 text-left transition-colors hover:border-[var(--fg-default)]",
-        style.block,
-      )}
-    >
-      <p className="text-xs tabular text-[var(--fg-muted)]">
-        {formatTime(entry.start_time)} to {formatTime(entry.end_time)}, {entry.type.toLowerCase()}
-      </p>
-      <p className="mt-1.5 text-[0.9375rem] font-semibold leading-snug text-[var(--fg-default)]">{entry.subject}</p>
-      <p className="mt-1 flex items-center gap-1 truncate text-xs text-[var(--fg-muted)]">
-        <MapPin size={11} className="shrink-0" />
-        <span className="truncate">{entry.room_no}</span>
-      </p>
-      <Pencil size={12} className="absolute right-2 top-2 text-[var(--fg-faint)] opacity-0 transition-opacity group-hover:opacity-100" />
-    </button>
-  );
-}
+const SKELETON_BARS: Array<Array<[number, number]>> = [
+  [[4, 12], [27, 12], [55, 26]],
+  [[18, 12], [45, 12]],
+  [[4, 12], [55, 26]],
+  [[18, 12], [64, 12]],
+  [[4, 12], [36, 12]],
+  [[4, 12], [23, 15]],
+  [[82, 14]],
+];
 
-function DayList({ day, entries, isToday, onEdit, onAdd }: { day: string; entries: ScheduleEntry[]; isToday: boolean; onEdit: (e: ScheduleEntry) => void; onAdd: () => void }) {
+function WeekSkeleton() {
   return (
-    <section aria-label={day}>
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-h2">
-          {day}
-          {isToday ? <span className="text-overline ml-2 text-[var(--accent)]">Today</span> : null}
-        </h2>
-        <Button variant="ghost" size="sm" onClick={onAdd}>
-          <Plus size={14} /> Add
-        </Button>
+    <div role="status" aria-label="Loading timetable">
+      {/* Rows: the day column and flat bars where the bonds will sit */}
+      <div aria-hidden="true" className="@max-[640px]:hidden">
+        <div className="h-6" />
+        {DAYS.map((day, index) => (
+          <div key={day} className={cn("flex h-[var(--row-height)] border-t border-[var(--rule)]", index >= 5 && "bg-[var(--surface)]")}>
+            <div className="flex w-[120px] shrink-0 flex-col justify-center gap-1.5 pl-4 pr-2">
+              <span className="skeleton block h-3.5 w-20" />
+              <span className="skeleton block h-3 w-14" />
+            </div>
+            <div className="relative min-w-0 flex-1">
+              {SKELETON_BARS[index].map(([left, width]) => (
+                <span key={left} className="skeleton absolute top-[37px] block h-1" style={{ left: `${left}%`, width: `${width}%` }} />
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
-      {entries.length === 0 ? (
-        <p className="rounded-[var(--radius-lg)] border border-dashed border-[var(--border-strong)] px-4 py-10 text-center text-[0.8125rem] text-[var(--fg-muted)]">No classes on {day}.</p>
-      ) : (
-        <ol className="space-y-2">
-          {entries.map((entry) => (
-            <li key={entry.id} className="flex gap-3">
-              <span className="text-mono w-[4.5rem] shrink-0 pt-2.5 text-right text-xs text-[var(--fg-muted)]">
-                <Clock size={11} className="mr-1 inline" />
-                {formatTime(entry.start_time)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <ClassBlock entry={entry} onEdit={onEdit} />
-              </div>
-            </li>
+      {/* Phone: the day picker and one vertical day */}
+      <div aria-hidden="true" className="@min-[640px]:hidden">
+        <div className="mb-3 flex gap-1 overflow-hidden">
+          {DAYS.map((day) => (
+            <span key={day} className="skeleton block h-8 w-12 shrink-0 rounded-full" />
           ))}
-        </ol>
-      )}
-    </section>
-  );
-}
-
-function PlannerSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-3 lg:grid-cols-5" role="status" aria-label="Loading timetable">
-      {[0, 1, 2, 3, 4].map((n) => (
-        <div key={n} className="space-y-2">
-          <Skeleton className="h-8" />
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
         </div>
-      ))}
+        <div className="space-y-6 pl-12">
+          {[0, 1, 2].map((n) => (
+            <div key={n} className="space-y-2">
+              <span className="skeleton block h-4 w-40" />
+              <span className="skeleton block h-3 w-28" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,258 +1,405 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { BellRing, Check, CheckCheck, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { notificationCategory } from "@/components/notifications/NotificationPortal";
-import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton } from "@/components/ui/Feedback";
-import { createClientComponentClient } from "@/lib/supabase";
+import {
+  NOTIFICATION_KINDS,
+  NotificationRow,
+  notificationKind,
+  notificationKindLabel,
+  type NotificationKind,
+  type NotificationRowData,
+} from "@/components/notifications/NotificationPortal";
+import { Button, ButtonLink } from "@/components/ui/Button";
+import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/Feedback";
+import { ChipGroup, type ChipOption } from "@/components/ui/Kit";
+import { supabase } from "@/lib/supabase";
+import { clockTime } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
-import { cn, formatDateTime, timeAgo } from "@/lib/utils";
-import type { AppNotification } from "@/lib/types";
+import { ActionsMenu } from "./_parts/ActionsMenu";
+import { groupRows, notificationFinding } from "./_parts/inbox";
 
-const CATEGORIES = ["All", "Unread", "Resources", "Past Papers", "Study Circles", "Tasks", "Messages", "Admin", "System"] as const;
-type FilterCategory = (typeof CATEGORIES)[number];
+type Filter = "all" | "unread" | NotificationKind;
+type LoadState = "loading" | "ready" | "error";
 
-const supabase = createClientComponentClient();
+const UNDO_MS = 5000;
+const COLLAPSE_MS = 180;
 
-/** Internal links only, so a crafted notification can't send people off-site. */
-const safeLink = (link?: string) => (link && link.startsWith("/") && !link.startsWith("//") ? link : null);
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
-/** "Today", "Yesterday", "Earlier this week", "Older" buckets for the inbox. */
-function bucketOf(iso: string) {
-  const date = new Date(iso);
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const days = Math.floor((start.getTime() - date.getTime()) / 86_400_000) + 1;
-  if (date >= start) return "Today";
-  if (days <= 1) return "Yesterday";
-  if (days <= 7) return "Earlier this week";
-  return "Older";
+const addAll = (set: ReadonlySet<string>, ids: string[]) => new Set([...set, ...ids]);
+const removeAll = (set: ReadonlySet<string>, ids: string[]) => {
+  const next = new Set(set);
+  ids.forEach((id) => next.delete(id));
+  return next;
+};
+
+/** The clock on the minute, so groups and "8 min ago" keep up while the inbox is open. */
+function useMinute() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
 }
 
+/** Moves focus off a row that is leaving the list, to the next row (or the one before it). */
+function focusPast(id: string) {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-notification]:not([inert])"));
+  const index = rows.findIndex((row) => row.dataset.notification === id);
+  if (index < 0 || !rows[index].contains(document.activeElement)) return;
+  const next = rows[index + 1] ?? rows[index - 1];
+  next?.querySelector<HTMLElement>("a, button")?.focus();
+}
+
+/**
+ * Notifications: what is unread, and of which kind. Rows sit in time groups on 1px rules in
+ * the centred 8 columns; filter chips count the rows in view. Opening a row follows its link
+ * and marks it read; Dismiss and Clear read wait 5 s for Undo before anything is deleted.
+ */
 export default function NotificationsPage() {
   const { profile } = useAuth();
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState<FilterCategory>("All");
+  const userId = profile?.id ?? null;
+  const now = useMinute();
+
+  const [rows, setRows] = useState<NotificationRowData[]>([]);
+  const [state, setState] = useState<LoadState>("loading");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [filter, setFilter] = useState<Filter>("all");
+  /** Dismissed or cleared, waiting out the Undo window: collapsed and left out of every count */
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  /** Arrived in realtime: fade in and rise once */
+  const [arrived, setArrived] = useState<ReadonlySet<string>>(() => new Set());
+
+  /* ─── Load and realtime ─────────────────────────────────────────────────── */
 
   useEffect(() => {
-    if (!profile?.id) return;
-
-    const fetchNotifications = async () => {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("*")
-        .eq("user_id", profile.id)
-        .order("created_at", { ascending: false })
-        .limit(200);
-
-      if (!error && data) setNotifications(Array.isArray(data) ? data : [data]);
-      setLoading(false);
-    };
-
-    void fetchNotifications();
-
-    const channel = supabase
-      .channel(`user-notif-page-${profile.id}`)
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${profile.id}` },
-        (payload) => {
-          setNotifications((prev) => {
-            const incoming = payload.new as unknown as AppNotification;
-            return prev.some((item) => item.id === incoming.id) ? prev : [incoming, ...prev];
-          });
+    if (!userId) return;
+    let alive = true;
+    supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(200)
+      .then(
+        ({ data, error }) => {
+          if (!alive) return;
+          if (error) {
+            setState("error");
+            return;
+          }
+          const list = (Array.isArray(data) ? data : data ? [data] : []) as NotificationRowData[];
+          setRows(list);
+          setUpdatedAt(new Date());
+          setState("ready");
         },
-      )
-      .subscribe();
-
+        () => {
+          if (alive) setState("error");
+        },
+      );
     return () => {
-      supabase.removeChannel(channel);
+      alive = false;
     };
-  }, [profile?.id]);
+  }, [userId, attempt]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`user-notif-page-${userId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (payload) => {
+        const incoming = payload.new as NotificationRowData;
+        if (!incoming?.id) return;
+        setRows((prev) => (prev.some((item) => item.id === incoming.id) ? prev : [incoming, ...prev]));
+        setArrived((set) => addAll(set, [incoming.id]));
+        window.setTimeout(() => setArrived((set) => removeAll(set, [incoming.id])), 600);
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, (payload) => {
+        const changed = payload.new as NotificationRowData;
+        if (!changed?.id) return;
+        setRows((prev) => prev.map((item) => (item.id === changed.id ? { ...item, ...changed } : item)));
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId]);
+
+  // A refresh keeps the rows already on screen; only a first load shows the grey rows
+  const retry = useCallback(() => {
+    setState("loading");
+    setAttempt((n) => n + 1);
+  }, []);
+  const loaded = updatedAt !== null;
+
+  /* ─── Rows in view, counts and groups ───────────────────────────────────── */
+
+  const inView = useMemo(() => rows.filter((row) => !hidden.has(row.id)), [rows, hidden]);
 
   const counts = useMemo(() => {
-    const result: Record<string, number> = { All: notifications.length, Unread: notifications.filter((n) => !n.is_read).length };
-    for (const n of notifications) {
-      const key = CATEGORIES.find((c) => c.toLowerCase() === n.type.toLowerCase()) ?? "System";
-      result[key] = (result[key] ?? 0) + 1;
+    const byKind = new Map<NotificationKind, number>();
+    let unread = 0;
+    for (const row of inView) {
+      if (!row.is_read) unread += 1;
+      const kind = notificationKind(row.type);
+      byKind.set(kind, (byKind.get(kind) ?? 0) + 1);
     }
-    return result;
-  }, [notifications]);
+    return { all: inView.length, unread, read: inView.length - unread, byKind };
+  }, [inView]);
 
-  const filtered = useMemo(() => {
-    if (activeFilter === "All") return notifications;
-    if (activeFilter === "Unread") return notifications.filter((n) => !n.is_read);
-    return notifications.filter((n) => n.type.toLowerCase() === activeFilter.toLowerCase());
-  }, [notifications, activeFilter]);
+  const chipOptions = useMemo<ChipOption<Filter>[]>(
+    () => [
+      { value: "all", label: "All", count: counts.all },
+      { value: "unread", label: "Unread", count: counts.unread },
+      ...NOTIFICATION_KINDS.filter((kind) => (counts.byKind.get(kind) ?? 0) > 0 || filter === kind).map((kind) => ({
+        value: kind as Filter,
+        label: notificationKindLabel(kind),
+        count: counts.byKind.get(kind) ?? 0,
+      })),
+    ],
+    [counts, filter],
+  );
 
-  const groups = useMemo(() => {
-    const order = ["Today", "Yesterday", "Earlier this week", "Older"];
-    const map = new Map<string, AppNotification[]>();
-    for (const n of filtered) {
-      const bucket = bucketOf(n.created_at);
-      map.set(bucket, [...(map.get(bucket) ?? []), n]);
+  // Collapsing rows stay in the list until the Undo window closes, so they can fold away and back
+  const matches = useCallback(
+    (row: NotificationRowData) => (filter === "all" ? true : filter === "unread" ? !row.is_read : notificationKind(row.type) === filter),
+    [filter],
+  );
+  const groups = useMemo(
+    () => groupRows(rows.filter(matches), now).filter((group) => group.rows.some((row) => !hidden.has(row.id))),
+    [rows, matches, now, hidden],
+  );
+  const shownCount = useMemo(() => inView.filter(matches).length, [inView, matches]);
+
+  const finding = loaded ? notificationFinding(inView) : null;
+
+  /* ─── Actions ───────────────────────────────────────────────────────────── */
+
+  const setRead = useCallback((ids: string[], isRead: boolean) => {
+    setRows((prev) => prev.map((row) => (ids.includes(row.id) ? { ...row, is_read: isRead } : row)));
+  }, []);
+
+  const markRead = useCallback(
+    async (id: string) => {
+      if (filter === "unread") focusPast(id);
+      setRead([id], true);
+      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+      if (error) {
+        setRead([id], false);
+        toast.error("Couldn't mark it read.");
+      }
+    },
+    [filter, setRead],
+  );
+
+  const markAllRead = useCallback(async () => {
+    const ids = inView.filter((row) => !row.is_read).map((row) => row.id);
+    if (!ids.length) return;
+    setRead(ids, true);
+    const { error } = await supabase.from("notifications").update({ is_read: true }).in("id", ids);
+    if (error) {
+      setRead(ids, false);
+      toast.error("Couldn't mark them read.");
+      return;
     }
-    return order.filter((key) => map.has(key)).map((key) => ({ label: key, items: map.get(key)! }));
-  }, [filtered]);
+    toast(`Marked ${plural(ids.length, "notification")} read.`, {
+      duration: UNDO_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setRead(ids, false);
+          void supabase.from("notifications").update({ is_read: false }).in("id", ids);
+        },
+      },
+    });
+  }, [inView, setRead]);
 
-  const unread = counts.Unread ?? 0;
-  const readCount = notifications.length - unread;
-
-  const markRead = async (id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
-    await supabase.from("notifications").update({ is_read: true }).eq("id", id);
-  };
-
-  const markAllRead = async () => {
-    const ids = notifications.filter((n) => !n.is_read).map((n) => n.id);
+  /**
+   * Hides the rows at once and deletes them when the toast closes without Undo. Nothing is
+   * deleted before then, so Undo needs no insert (students can't create notifications).
+   */
+  const removeLater = useCallback((ids: string[], message: string) => {
     if (!ids.length) return;
-    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-    await supabase.from("notifications").update({ is_read: true }).in("id", ids);
-    toast.success(`Marked ${ids.length} as read`);
-  };
+    ids.forEach(focusPast);
+    setHidden((set) => addAll(set, ids));
 
-  const dismiss = async (id: string) => {
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
-    await supabase.from("notifications").delete().eq("id", id);
-  };
+    let settled = false;
+    const commit = async () => {
+      if (settled) return;
+      settled = true;
+      const { error } = await supabase.from("notifications").delete().in("id", ids);
+      if (error) {
+        setHidden((set) => removeAll(set, ids));
+        toast.error(ids.length === 1 ? "Couldn't dismiss it, so it's back in the list." : "Couldn't clear them, so they're back in the list.");
+        return;
+      }
+      window.setTimeout(() => {
+        setRows((prev) => prev.filter((row) => !ids.includes(row.id)));
+        setHidden((set) => removeAll(set, ids));
+      }, COLLAPSE_MS);
+    };
 
-  const clearRead = async () => {
-    const ids = notifications.filter((n) => n.is_read).map((n) => n.id);
-    if (!ids.length) return;
-    if (!window.confirm(`Delete ${ids.length} read notification${ids.length === 1 ? "" : "s"}? This can't be undone.`)) return;
-    setNotifications((prev) => prev.filter((n) => !n.is_read));
-    await supabase.from("notifications").delete().in("id", ids);
-    toast(`Cleared ${ids.length} read notification${ids.length === 1 ? "" : "s"}`);
-  };
+    toast(message, {
+      duration: UNDO_MS,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (settled) return;
+          settled = true;
+          setHidden((set) => removeAll(set, ids));
+        },
+      },
+      onAutoClose: () => void commit(),
+      onDismiss: () => void commit(),
+    });
+  }, []);
+
+  const dismiss = useCallback((id: string) => removeLater([id], "Dismissed."), [removeLater]);
+
+  const clearRead = useCallback(() => {
+    const ids = inView.filter((row) => row.is_read).map((row) => row.id);
+    removeLater(ids, `Cleared ${plural(ids.length, "read notification")}.`);
+  }, [inView, removeLater]);
 
   if (!profile) return null;
 
+  const filterLabel = chipOptions.find((option) => option.value === filter)?.label ?? "";
+
   return (
-    <div className="mx-auto max-w-4xl">
-      <PageHeader
-        title="Notifications"
-        eyebrow="Account"
-        description={unread ? `${unread} unread. New uploads, messages, deadlines and admin updates land here.` : "You're all caught up."}
-        action={
-          <>
-            <Button variant="secondary" onClick={markAllRead} disabled={!unread}>
-              <CheckCheck size={16} /> Mark all read
+    <div className="mx-auto w-full max-w-[var(--content-narrow)]">
+      <header>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-h1">Notifications</h1>
+            {finding ? (
+              <p className="mt-1 text-sm text-[var(--muted)]" aria-live="polite">
+                {finding}
+              </p>
+            ) : state === "loading" ? (
+              <Skeleton className="mt-1.5 h-4 w-64 max-w-full" />
+            ) : null}
+          </div>
+          <div className="hidden shrink-0 items-center gap-4 sm:flex">
+            <Button variant="secondary" onClick={() => void markAllRead()} disabled={!counts.unread}>
+              Mark all read
             </Button>
-            <Button variant="ghost" onClick={clearRead} disabled={!readCount}>
-              <Trash2 size={15} /> Clear read
+            <Button variant="text" onClick={clearRead} disabled={!counts.read}>
+              Clear read
             </Button>
-          </>
-        }
-      />
-
-      {/* Filters */}
-      <div role="tablist" aria-label="Filter" className="scrollbar-hide -mx-[var(--page-pad)] mb-5 flex gap-1.5 overflow-x-auto px-[var(--page-pad)] md:mx-0 md:flex-wrap md:px-0">
-        {CATEGORIES.filter((c) => c === "All" || c === "Unread" || counts[c]).map((category) => {
-          const selected = category === activeFilter;
-          return (
-            <button
-              key={category}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActiveFilter(category)}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                selected
-                  ? "border-[var(--fg-default)] bg-[var(--fg-default)] text-[var(--bg-base)]"
-                  : "border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-muted)] hover:border-[var(--border-strong)] hover:text-[var(--fg-default)]",
-              )}
-            >
-              {category}
-              <span className={cn("tabular", selected ? "opacity-70" : "text-[var(--fg-faint)]")}>{counts[category] ?? 0}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {loading ? (
-        <div className="space-y-2" role="status" aria-label="Loading notifications">
-          {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="h-20" />)}
+          </div>
+          <ActionsMenu
+            label="Notification actions"
+            className="-mr-2.5 sm:hidden"
+            actions={[
+              { label: "Mark all read", onSelect: () => void markAllRead(), disabled: !counts.unread },
+              { label: "Clear read", onSelect: clearRead, disabled: !counts.read },
+            ]}
+          />
         </div>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={BellRing}
-          title={activeFilter === "Unread" ? "Nothing unread" : "No notifications"}
-          description={activeFilter === "All" || activeFilter === "Unread" ? "When something needs your attention, it shows up here." : `Nothing in ${activeFilter} yet.`}
-        />
-      ) : (
-        <div className="space-y-6">
-          {groups.map((group) => (
-            <section key={group.label} aria-label={group.label}>
-              <h2 className="text-overline mb-2 px-1 text-[var(--fg-faint)]">{group.label}</h2>
-              <ul className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] shadow-[var(--elev-sm)]">
-                {group.items.map((n) => {
-                  const { icon: Icon, color } = notificationCategory(n.type);
-                  const href = safeLink(n.link);
-                  return (
-                    <li key={n.id} className="group relative flex items-start gap-3.5 px-4 py-3.5 transition-colors hover:bg-[var(--tint-1)]">
-                      {!n.is_read ? <span aria-hidden="true" className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-[var(--highlight)]" /> : null}
-                      <span
-                        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-md)]"
-                        style={{ color, background: `color-mix(in oklab, ${color} 12%, transparent)` }}
-                      >
-                        <Icon size={17} />
-                      </span>
 
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-baseline gap-2">
-                          <span className={cn("text-[0.8125rem]", n.is_read ? "font-medium text-[var(--fg-muted)]" : "font-semibold text-[var(--fg-default)]")}>{n.type}</span>
-                          <time dateTime={n.created_at} title={formatDateTime(n.created_at)} className="text-xs text-[var(--fg-faint)]">
-                            {timeAgo(n.created_at)}
-                          </time>
-                        </p>
-                        <p className={cn("mt-0.5 text-sm leading-relaxed", n.is_read ? "text-[var(--fg-muted)]" : "text-[var(--fg-default)]")}>{n.message}</p>
-                        {href ? (
-                          <Link
-                            href={href}
-                            onClick={() => !n.is_read && void markRead(n.id)}
-                            className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent)] hover:underline"
-                          >
-                            Open
-                          </Link>
-                        ) : null}
-                      </div>
+        {loaded ? (
+          <ChipGroup className="mt-4" label="Filter notifications" options={chipOptions} value={filter} onChange={setFilter} />
+        ) : state === "loading" ? (
+          <div aria-hidden="true" className="mt-4 flex gap-0.5">
+            {[56, 92, 108, 84].map((width) => (
+              <span key={width} className="flex h-11 items-center px-1.5" style={{ width }}>
+                <span className="skeleton block h-8 w-full rounded-full" />
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </header>
 
-                      <div className="flex shrink-0 items-center gap-1 opacity-100 transition-opacity md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100">
-                        {!n.is_read ? (
-                          <button
-                            type="button"
-                            onClick={() => markRead(n.id)}
-                            aria-label="Mark as read"
-                            title="Mark as read"
-                            className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--success)]"
-                          >
-                            <Check size={15} />
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => dismiss(n.id)}
-                          aria-label="Dismiss"
-                          title="Dismiss"
-                          className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:bg-[var(--error-muted)] hover:text-[var(--error)]"
-                        >
-                          <X size={15} />
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
+      <section aria-label={filter === "all" ? "All notifications" : `${filterLabel} notifications`} className="mt-2">
+        {state === "error" ? (
+          <ErrorBlock
+            className="mt-6"
+            what="notifications"
+            lastUpdated={updatedAt ? clockTime(updatedAt) : undefined}
+            onRetry={retry}
+          />
+        ) : null}
+
+        {!loaded ? (
+          state === "loading" ? <LoadingRows /> : null
+        ) : counts.all === 0 ? (
+          <EmptyState
+            className="mt-6"
+            title="No notifications."
+            action={
+              <ButtonLink href="/dashboard" variant="secondary" size="sm">
+                Open Home
+              </ButtonLink>
+            }
+          />
+        ) : shownCount === 0 ? (
+          <EmptyState
+            className="mt-6"
+            title={filter === "unread" ? "No unread notifications." : `No notifications in ${filterLabel}.`}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => setFilter("all")}>
+                Show all
+              </Button>
+            }
+          />
+        ) : (
+          groups.map((group) => {
+            const visible = group.rows.filter((row) => !hidden.has(row.id)).length;
+            // One token per id: aria-labelledby splits on spaces ("Earlier this week")
+            const groupId = `notification-group-${group.label.toLowerCase().replace(/\s+/g, "-")}`;
+            return (
+              <section key={group.label} aria-labelledby={groupId} className="mt-6">
+                <h2 id={groupId} className="text-h2">
+                  {group.label} <span className="tabular font-normal text-[var(--muted)]">{visible}</span>
+                </h2>
+                <ul className="mt-2">
+                  {group.rows.map((n) => (
+                    <NotificationRow
+                      key={n.id}
+                      n={n}
+                      arrived={arrived.has(n.id)}
+                      leaving={hidden.has(n.id)}
+                      onOpen={() => {
+                        if (!n.is_read) void markRead(n.id);
+                      }}
+                      onMarkRead={() => void markRead(n.id)}
+                      onDismiss={() => dismiss(n.id)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            );
+          })
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** The list's loading layout: a group heading and two-line rows at their real sizes. */
+function LoadingRows() {
+  return (
+    <div role="status" aria-label="Loading notifications" className="mt-6">
+      <Skeleton className="h-5 w-16" />
+      <ul aria-hidden="true" className="mt-2">
+        {[160, 220, 140, 200, 180].map((width) => (
+          <li key={width} className="flex min-h-18 items-center gap-3 border-b border-[var(--rule)] py-3 pl-2 pr-2 last:border-b-0">
+            <span className="h-1.5 w-1.5 shrink-0" />
+            <Skeleton className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-3">
+                <span className="block max-w-[60%]" style={{ width }}>
+                  <Skeleton className="h-4 w-full" />
+                </span>
+                <Skeleton className="ml-auto h-3 w-12" />
+              </span>
+              <Skeleton className="mt-2 h-4 w-3/4" />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

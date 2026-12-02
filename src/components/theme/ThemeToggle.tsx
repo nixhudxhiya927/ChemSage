@@ -22,13 +22,13 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
       className={cn(
-        "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
+        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding text-[var(--muted)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className,
       )}
     >
       {/* Both icons render; CSS picks one, so server and client markup match */}
-      <Sun size={19} className="hidden dark:block" />
-      <Moon size={19} className="block dark:hidden" />
+      <Sun size={18} className="hidden dark:block" />
+      <Moon size={18} className="block dark:hidden" />
     </button>
   );
 }
@@ -43,7 +43,7 @@ export function ThemeMenuItem({ className }: { className?: string }) {
       type="button"
       onClick={() => set(next)}
       className={cn(
-        "flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-left text-[0.8125rem] font-medium text-[var(--fg-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
+        "flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-sm text-[var(--muted)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className,
       )}
     >

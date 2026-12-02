@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Clock, ShieldX } from "lucide-react";
-import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
-import { Button, ButtonLink } from "@/components/ui/Button";
-import { InlineAlert } from "@/components/ui/Feedback";
+import { AuthHeading, AuthLinks, DemoLine, Field, FormError, FormStatus, PasswordField } from "@/components/auth/AuthFields";
+import { Button } from "@/components/ui/Button";
 import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 import { normalizeEmail } from "@/lib/rollno";
@@ -23,109 +21,60 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<React.ReactNode | null>(null);
-  const [pendingMessage, setPendingMessage] = useState(false);
-  const [bannedMessage, setBannedMessage] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const router = useRouter();
   const { refreshProfile } = useAuth();
 
-  if (pendingMessage || bannedMessage) {
-    return (
-      <div className="animate-scale-in text-center">
-        <div
-          className={`mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border ${
-            pendingMessage
-              ? "border-[var(--warning-border)] bg-[var(--warning-muted)] text-[var(--warning)]"
-              : "border-[var(--error-border)] bg-[var(--error-muted)] text-[var(--error)]"
-          }`}
-        >
-          {pendingMessage ? <Clock size={22} /> : <ShieldX size={22} />}
-        </div>
-        <h1 className="font-display text-[1.75rem] font-bold leading-tight">
-          {pendingMessage ? "Approval pending" : "Account disabled"}
-        </h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">
-          {pendingMessage
-            ? "Your account is waiting for a student admin to approve it. Try again once you've been approved."
-            : "This account was banned by an administrator. Contact the department admins if you believe this is a mistake."}
-        </p>
-        <Button
-          variant="secondary"
-          size="lg"
-          block
-          className="mt-7"
-          onClick={() => {
-            setPendingMessage(false);
-            setBannedMessage(false);
-            setError(null);
-          }}
-        >
-          Back to sign in
-        </Button>
-      </div>
-    );
-  }
+  const stop = (message: string | null, isPending = false) => {
+    setError(message);
+    setPending(isPending);
+    setLoading(false);
+  };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setPending(false);
 
-    const normalizedEmail = normalizeEmail(email);
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password });
 
-    if (signInError) {
-      if (signInError.message.toLowerCase().includes("invalid login credentials")) {
-        setError("That roll number and password don't match. Check both and try again.");
-      } else {
-        setError(signInError.message);
+      if (signInError) {
+        stop(signInError.message.toLowerCase().includes("invalid login credentials") ? "That roll number and password don't match." : signInError.message);
+        return;
       }
-      setLoading(false);
-      return;
-    }
 
-    const profile = await refreshProfile();
-    if (!profile) {
-      setError(
-        <span>
-          No active account found. Your earlier request may have been rejected.{" "}
-          <Link href="/signup" className="font-semibold underline underline-offset-2">
-            Request access again
-          </Link>
-        </span>,
-      );
-      await supabase.auth.signOut();
-      setLoading(false);
-      return;
-    }
+      const profile = await refreshProfile();
+      if (!profile) {
+        await supabase.auth.signOut();
+        stop("No active account matches this roll number. Your request may have been declined.");
+        return;
+      }
 
-    if (profile.status === "pending") {
-      await supabase.auth.signOut();
-      setPendingMessage(true);
-      setLoading(false);
-      return;
-    }
+      if (profile.status === "pending") {
+        await supabase.auth.signOut();
+        stop(null, true);
+        return;
+      }
 
-    if (profile.status === "banned") {
-      await supabase.auth.signOut();
-      setBannedMessage(true);
-      setLoading(false);
-      return;
-    }
+      if (profile.status === "banned") {
+        await supabase.auth.signOut();
+        stop("This account is disabled. Contact the department admins if you think this is a mistake.");
+        return;
+      }
 
-    router.replace(nextDestination());
+      // Stays busy until the workspace takes over
+      router.replace(nextDestination());
+    } catch {
+      stop("Couldn't reach ChemSAGE. Check your connection and try again.");
+    }
   };
 
   return (
-    <div className="animate-fade-in">
-      <AuthHeading
-        title="Welcome back"
-        description="Sign in to your notes, timetable, past papers and study circles."
-      />
-
-      {isDemoMode ? (
-        <DemoNotice>Demo mode: any roll number and password will open the sample workspace.</DemoNotice>
-      ) : null}
+    <>
+      <AuthHeading title="Sign in" />
 
       <form className="space-y-4" onSubmit={handleSubmit} noValidate>
         <Field
@@ -150,29 +99,28 @@ export default function LoginPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          aside={
-            <Link href="/forgot-password" className="text-xs font-semibold text-[var(--accent)] hover:underline">
-              Forgot password?
-            </Link>
-          }
         />
 
-        <InlineAlert message={error} />
+        {pending ? (
+          <FormStatus title="Your account is waiting for approval.">You can sign in once a student admin approves it.</FormStatus>
+        ) : null}
+        <FormError>{error}</FormError>
 
-        <Button type="submit" size="lg" block loading={loading} disabled={!email.trim() || !password}>
-          {loading ? "Signing in…" : "Sign in"}
+        <Button type="submit" variant="primary" block loading={loading} disabled={!email.trim() || !password}>
+          {loading ? "Signing in" : "Sign in"}
         </Button>
       </form>
 
-      <div className="my-6 flex items-center gap-3">
-        <span className="h-px flex-1 bg-[var(--border-default)]" />
-        <span className="text-overline text-xs text-[var(--fg-faint)]">New to ChemSAGE?</span>
-        <span className="h-px flex-1 bg-[var(--border-default)]" />
-      </div>
+      <AuthLinks>
+        <Link href="/forgot-password" className="text-link text-sm">
+          Forgot password
+        </Link>
+        <Link href="/signup" className="text-link text-sm">
+          Request access
+        </Link>
+      </AuthLinks>
 
-      <ButtonLink href="/signup" variant="secondary" size="lg" block>
-        Request access
-      </ButtonLink>
-    </div>
+      {isDemoMode ? <DemoLine>Demo mode: any roll number and password opens the sample workspace.</DemoLine> : null}
+    </>
   );
 }

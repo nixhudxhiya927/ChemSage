@@ -1,19 +1,9 @@
 import { cn } from "@/lib/utils";
 
-const PIGMENTS = [
-  "var(--mod-vault)",
-  "var(--mod-archive)",
-  "var(--mod-schedule)",
-  "var(--mod-hub)",
-  "var(--mod-groups)",
-  "var(--mod-tasks)",
-];
-
-/** Stable pigment for a person, so the same name is always the same colour. */
+/** Kept for older call sites: people no longer carry a colour, so every seed maps to ink. */
 export function pigmentFor(seed: string) {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return PIGMENTS[hash % PIGMENTS.length];
+  void seed;
+  return "var(--pill-neutral-ink)";
 }
 
 export function initialsOf(name?: string | null) {
@@ -32,8 +22,11 @@ interface AvatarProps {
   className?: string;
 }
 
+/**
+ * A person as initials on a pale neutral disc, or their uploaded photo cropped to a circle.
+ * No per-person tints: identity stays neutral (brand image direction).
+ */
 export function Avatar({ name, src, size = 36, online, className }: AvatarProps) {
-  const color = pigmentFor(name || "?");
   return (
     <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
       {src ? (
@@ -42,12 +35,10 @@ export function Avatar({ name, src, size = 36, online, className }: AvatarProps)
       ) : (
         <span
           aria-hidden="true"
-          className="flex h-full w-full items-center justify-center rounded-full font-semibold"
-          style={{
-            color,
-            background: `color-mix(in oklab, ${color} 16%, var(--bg-raised))`,
-            fontSize: Math.max(10, Math.round(size * 0.38)),
-          }}
+          className={cn(
+            "flex h-full w-full items-center justify-center rounded-full bg-[var(--pill-neutral-bg)] font-medium text-[var(--pill-neutral-ink)]",
+            size >= 64 ? "text-2xl" : size >= 40 ? "text-sm" : "text-xs",
+          )}
         >
           {initialsOf(name)}
         </span>
@@ -55,8 +46,7 @@ export function Avatar({ name, src, size = 36, online, className }: AvatarProps)
       {online ? (
         <span
           title="Online"
-          className="absolute bottom-0 right-0 rounded-full bg-[var(--success)] ring-2 ring-[var(--bg-raised)]"
-          style={{ width: Math.max(8, size * 0.26), height: Math.max(8, size * 0.26) }}
+          className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-[var(--positive)] ring-2 ring-[var(--ground)]"
         />
       ) : null}
     </span>

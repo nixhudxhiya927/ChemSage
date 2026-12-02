@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vendored tasteskill chart helper, copied unchanged
+    "src/lib/charts/charts.js",
   ]),
 ]);
 

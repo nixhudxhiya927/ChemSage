@@ -2,82 +2,141 @@
 
 import { forwardRef, useId, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { Input, fieldClasses } from "@/components/ui/Input";
+import { IconButton } from "@/components/ui/Button";
+import { FieldError, Input, Label } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 
-/** Title block shared by the sign-in, sign-up and reset screens. */
-export function AuthHeading({ title, description, eyebrow }: { title: string; description: React.ReactNode; eyebrow?: string }) {
-  return (
-    <div className="mb-9">
-      {eyebrow ? <p className="text-overline mb-3 text-[var(--accent)]">{eyebrow}</p> : null}
-      <h1 className="font-display text-[2.25rem] font-bold leading-[1.05]">{title}</h1>
-      <p className="mt-3 text-[0.9375rem] leading-relaxed text-[var(--fg-muted)]">{description}</p>
+/*
+ * The pieces every auth form is built from: the h1 with its small lines, fields with a
+ * 14/500 label above and red words under, the form-level message above the submit, and
+ * the row of text links below it.
+ */
+
+/** The form's one h1 (sans 24/400) and the short lines under it. */
+export const AuthHeading = forwardRef<HTMLHeadingElement, { title: string; children?: React.ReactNode }>(
+  ({ title, children }, ref) => (
+    <div className="mb-6">
+      {/* tabIndex -1 so a finished form can move focus here when it swaps in place */}
+      <h1 ref={ref} tabIndex={-1} className="text-h1 outline-none">
+        {title}
+      </h1>
+      {children}
     </div>
+  ),
+);
+AuthHeading.displayName = "AuthHeading";
+
+/** "1 of 2" under the h1, 12px muted. */
+export function AuthStep({ step, of }: { step: number; of: number }) {
+  return (
+    <p className="text-caption mt-1 tabular">
+      <span className="sr-only">Step </span>
+      {step} of {of}
+    </p>
   );
+}
+
+/** A 14px muted sentence under the h1. */
+export function AuthLine({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <p className={cn("text-body mt-2", className)}>{children}</p>;
 }
 
 interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  /** 12px muted help under the field; replaced by the error while there is one */
   hint?: React.ReactNode;
-  /** Right-aligned element on the label row, e.g. a "Forgot password?" link */
-  aside?: React.ReactNode;
+  /** Red words under the field */
+  error?: string | null;
 }
 
-export const Field = forwardRef<HTMLInputElement, FieldProps>(({ label, hint, aside, id, className, ...props }, ref) => {
+function describedBy(fieldId: string, hint: React.ReactNode, error?: string | null) {
+  if (error) return `${fieldId}-error`;
+  if (hint) return `${fieldId}-hint`;
+  return undefined;
+}
+
+function Hint({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className="text-caption mt-2">
+      {children}
+    </p>
+  );
+}
+
+export const Field = forwardRef<HTMLInputElement, FieldProps>(({ label, hint, error, id, ...props }, ref) => {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <label htmlFor={fieldId} className="text-sm font-medium text-[var(--fg-default)]">
-          {label}
-        </label>
-        {aside}
-      </div>
-      <Input ref={ref} id={fieldId} className={cn("h-11", className)} aria-describedby={hint ? `${fieldId}-hint` : undefined} {...props} />
-      {hint ? (
-        <p id={`${fieldId}-hint`} className="mt-2 text-sm text-[var(--fg-muted)]">
-          {hint}
-        </p>
-      ) : null}
+      <Label htmlFor={fieldId}>{label}</Label>
+      <Input ref={ref} id={fieldId} error={Boolean(error)} aria-describedby={describedBy(fieldId, hint, error)} {...props} />
+      {error ? <FieldError id={`${fieldId}-error`}>{error}</FieldError> : hint ? <Hint id={`${fieldId}-hint`}>{hint}</Hint> : null}
     </div>
   );
 });
 Field.displayName = "Field";
 
-export function PasswordField({ label, aside, hint, id, className, ...props }: FieldProps) {
+/** A password field with a show toggle: a 44px icon button drawn over the field's right end. */
+export const PasswordField = forwardRef<HTMLInputElement, Omit<FieldProps, "type">>(({ label, hint, error, id, className, ...props }, ref) => {
   const [visible, setVisible] = useState(false);
   const generatedId = useId();
   const fieldId = id ?? generatedId;
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <label htmlFor={fieldId} className="text-sm font-medium text-[var(--fg-default)]">
-          {label}
-        </label>
-        {aside}
-      </div>
+      <Label htmlFor={fieldId}>{label}</Label>
       <div className="relative">
-        <input id={fieldId} type={visible ? "text" : "password"} className={fieldClasses(false, cn("h-11 pr-11", className))} {...props} />
-        <button
-          type="button"
+        <Input
+          ref={ref}
+          id={fieldId}
+          type={visible ? "text" : "password"}
+          error={Boolean(error)}
+          aria-describedby={describedBy(fieldId, hint, error)}
+          className={cn("pr-11", className)}
+          {...props}
+        />
+        <IconButton
           onClick={() => setVisible((value) => !value)}
-          aria-label={visible ? "Hide password" : "Show password"}
+          aria-label="Show password"
           aria-pressed={visible}
-          className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-[var(--radius-md)] text-[var(--fg-faint)] transition-colors hover:text-[var(--fg-default)]"
+          aria-controls={fieldId}
+          className="absolute right-0 top-0"
         >
-          {visible ? <EyeOff size={17} /> : <Eye size={17} />}
-        </button>
+          {visible ? <EyeOff size={16} strokeWidth={1.5} aria-hidden="true" /> : <Eye size={16} strokeWidth={1.5} aria-hidden="true" />}
+        </IconButton>
       </div>
-      {hint ? <p className="mt-2 text-sm text-[var(--fg-muted)]">{hint}</p> : null}
+      {error ? <FieldError id={`${fieldId}-error`}>{error}</FieldError> : hint ? <Hint id={`${fieldId}-hint`}>{hint}</Hint> : null}
+    </div>
+  );
+});
+PasswordField.displayName = "PasswordField";
+
+/** A form-level failure: red words above the submit button. */
+export function FormError({ children }: { children?: React.ReactNode }) {
+  if (!children) return null;
+  return (
+    <p role="alert" className="text-sm text-[var(--negative)]">
+      {children}
+    </p>
+  );
+}
+
+/** A form-level state that is not a failure, such as an account waiting for approval. */
+export function FormStatus({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <div role="status" className="text-sm">
+      <p className="text-[var(--text)]">{title}</p>
+      {children ? <p className="text-[var(--muted)]">{children}</p> : null}
     </div>
   );
 }
 
-/** Shown on auth screens when the app runs without a Supabase project. */
-export function DemoNotice({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mb-6 border-l-2 border-[var(--fg-default)] pl-3 text-sm leading-relaxed text-[var(--fg-muted)]">{children}</p>
-  );
+/** The links under a form, 14px, each a 44px text link. */
+export function AuthLinks({ children }: { children: React.ReactNode }) {
+  return <div className="mt-3 flex flex-wrap items-center gap-x-6">{children}</div>;
+}
+
+/** Demo mode only: one 12px muted line at the foot of the form. */
+export function DemoLine({ children }: { children: React.ReactNode }) {
+  return <p className="text-caption mt-4">{children}</p>;
 }

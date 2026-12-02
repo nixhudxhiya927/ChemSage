@@ -2,25 +2,34 @@ import { forwardRef } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "text";
 type Size = "sm" | "md" | "lg";
 
+/*
+ * Every button is a 44px box (the hit area). The visible pill is drawn inside it with a
+ * transparent border and background-clip, so a "38px" button looks 38px and still takes a
+ * 44px tap. The secondary edge is an inset ring on the visible pill, not a border.
+ */
 const base =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-[background-color,border-color,color,transform] duration-[var(--duration-default)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50";
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full border-transparent bg-clip-padding font-medium transition-[background-color,box-shadow,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]",
+  primary: "bg-[var(--primary)] text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]",
   secondary:
-    "border border-[var(--border-strong)] bg-transparent text-[var(--fg-default)] hover:border-[var(--fg-default)]",
-  ghost: "text-[var(--fg-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
-  danger: "bg-[var(--error-solid)] text-[var(--on-solid)] hover:brightness-110",
-  "danger-ghost": "text-[var(--error)] hover:bg-[var(--error-muted)]",
+    "bg-[var(--ground)] text-[var(--text)] shadow-[inset_0_0_0_1px_var(--control)] hover:bg-[var(--hover)] hover:shadow-[inset_0_0_0_1px_var(--control-strong)]",
+  ghost: "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
+  danger: "bg-[var(--negative)] text-[var(--primary-ink)] hover:brightness-110",
+  "danger-ghost": "text-[var(--negative)] hover:bg-[var(--pill-negative-bg)]",
+  text: "rounded-none px-0 text-[var(--text)] underline-offset-4 hover:underline",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-4 text-[0.8125rem]",
-  md: "h-10 px-5 text-sm",
-  lg: "h-12 px-7 text-[0.9375rem]",
+  // visible 32px
+  sm: "min-h-11 min-w-11 border-[6px] px-3 text-sm",
+  // visible 38px: the sheet's control height
+  md: "min-h-11 min-w-11 border-[3px] px-4 text-sm",
+  // visible 44px
+  lg: "min-h-11 min-w-11 border-0 px-6 text-sm",
 };
 
 export function buttonClasses({
@@ -29,7 +38,7 @@ export function buttonClasses({
   block,
   className,
 }: { variant?: Variant; size?: Size; block?: boolean; className?: string } = {}) {
-  return cn(base, variants[variant], sizes[size], block && "w-full", className);
+  return cn(base, sizes[size], variants[variant], variant === "text" && "border-0", block && "w-full", className);
 }
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -50,7 +59,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       {...props}
     >
       {loading ? (
-        <span className="animate-spinner h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        <span className="animate-spinner h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent motion-reduce:hidden" aria-hidden="true" />
       ) : null}
       {children}
     </button>
@@ -68,7 +77,10 @@ export function ButtonLink({ variant, size, block, className, ...props }: Button
   return <Link className={buttonClasses({ variant, size, block, className })} {...props} />;
 }
 
-/** Square icon-only button. Always pass `aria-label`. */
+/**
+ * Round icon-only button: a 44px box with a 36px (md) or 32px (sm) circle drawn inside.
+ * Always pass `aria-label`.
+ */
 export const IconButton = forwardRef<
   HTMLButtonElement,
   React.ButtonHTMLAttributes<HTMLButtonElement> & { size?: "sm" | "md"; tone?: "default" | "danger" }
@@ -77,11 +89,11 @@ export const IconButton = forwardRef<
     ref={ref}
     type={type}
     className={cn(
-      "inline-flex shrink-0 items-center justify-center rounded-full text-[var(--fg-muted)] transition-colors disabled:pointer-events-none disabled:opacity-50",
-      size === "sm" ? "h-8 w-8" : "h-10 w-10",
+      "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-transparent bg-clip-padding text-[var(--muted)] transition-[background-color,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50",
+      size === "sm" ? "border-[6px]" : "border-4",
       tone === "danger"
-        ? "hover:bg-[var(--error-muted)] hover:text-[var(--error)]"
-        : "hover:bg-[var(--bg-subtle)] hover:text-[var(--fg-default)]",
+        ? "hover:bg-[var(--pill-negative-bg)] hover:text-[var(--negative)]"
+        : "hover:bg-[var(--hover)] hover:text-[var(--text)]",
       className,
     )}
     {...props}

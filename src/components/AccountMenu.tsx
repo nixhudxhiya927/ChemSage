@@ -9,7 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/providers/AuthProvider";
 
 const itemClass =
-  "flex w-full items-center gap-3 rounded-full px-4 py-2.5 text-left text-sm text-[var(--fg-default)] transition-colors hover:bg-[var(--nav-hover)]";
+  "flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-sm text-[var(--text)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]";
 
 /** Google-style account card behind the avatar in the top bar. */
 export function AccountMenu() {
@@ -42,7 +42,7 @@ export function AccountMenu() {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Account: ${profile.name}`}
-        className="flex h-10 w-10 items-center justify-center rounded-full transition-shadow hover:ring-4 hover:ring-[var(--nav-hover)]"
+        className="flex h-11 w-11 items-center justify-center rounded-full transition-shadow duration-[var(--t-ui)] hover:ring-4 hover:ring-[var(--hover)]"
       >
         <Avatar name={profile.name} src={profile.avatar_url} size={34} />
       </button>
@@ -51,16 +51,16 @@ export function AccountMenu() {
         <div
           role="dialog"
           aria-label="Account"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] animate-scale-in rounded-[var(--radius-2xl)] bg-[var(--bg-overlay)] p-3 shadow-[var(--elev-lg)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top-right animate-scale-in rounded-[var(--radius-2xl)] bg-[var(--overlay)] p-3 shadow-[var(--elev-lg)]"
         >
           <div className="flex flex-col items-center rounded-[var(--radius-xl)] bg-[var(--bg-canvas)] px-4 pb-5 pt-6 text-center">
             <Avatar name={profile.name} src={profile.avatar_url} size={64} />
-            <p className="font-display mt-3 text-lg font-semibold">Hi, {profile.name.split(" ")[0]}</p>
+            <p className="mt-3 text-base font-medium">{profile.name}</p>
             <p className="text-sm text-[var(--fg-muted)]">{profile.roll_no}</p>
             <Link
               href={`/profile/${profile.id}`}
               onClick={() => setOpen(false)}
-              className="mt-4 rounded-full border border-[var(--border-strong)] px-5 py-2 text-sm font-medium transition-colors hover:bg-[var(--nav-hover)]"
+              className="mt-3 inline-flex min-h-11 items-center rounded-full border-[3px] border-transparent bg-[var(--ground)] bg-clip-padding px-5 text-sm font-medium shadow-[inset_0_0_0_1px_var(--control)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]"
             >
               Manage your profile
             </Link>

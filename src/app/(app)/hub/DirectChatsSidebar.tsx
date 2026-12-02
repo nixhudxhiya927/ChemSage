@@ -1,493 +1,407 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Hash, MessageSquare, Search, Star, Trash2 } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Search, Star, StarOff, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar } from "@/components/ui/Avatar";
-import { createClientComponentClient } from "@/lib/supabase";
-import { useAuth } from "@/providers/AuthProvider";
-import { cn } from "@/lib/utils";
-import type { Profile } from "@/lib/types";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { EmptyState, ErrorBlock } from "@/components/ui/Feedback";
+import { Input } from "@/components/ui/Input";
+import { Missing, SampleNotice, Segmented } from "@/components/ui/Kit";
+import { ConfirmDialog } from "@/components/ui/Modal";
 import { useNewIntent } from "@/lib/intent";
+import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
+import type { Profile } from "@/lib/types";
+import { clockTime, cn, formatBadge, timeShort } from "@/lib/utils";
+import { useAuth } from "@/providers/AuthProvider";
+import { deleteChatDescription, useHub, type ChatEntry } from "./HubContext";
+import { Bar, FloatingMenu, menuAnchor, plainPreview, type MenuAnchor } from "./ThreadParts";
 
 const supabase = createClientComponentClient();
 
-interface DMChat {
-  roomId: string;
-  otherUser: Profile;
-  lastMessage: { content: string; created_at: string; sender_id: string } | null;
-  lastReadAt: string | null;
-  isFavorite: boolean;
-  unreadCount: number;
-}
+type ListTab = "chats" | "people";
 
-/** "14:05" for today, "Tue" within a week, otherwise "3 Nov". */
-function shortStamp(iso: string) {
-  const date = new Date(iso);
-  const age = Date.now() - date.getTime();
-  if (date.toDateString() === new Date().toDateString()) return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (age < 6 * 86_400_000) return date.toLocaleDateString(undefined, { weekday: "short" });
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
+const rowClasses =
+  "relative flex h-18 items-center gap-3 rounded-[var(--radius-inner)] px-3 transition-[background-color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985]";
 
-/** Chat previews show text, not raw Markdown image syntax. */
-function previewOf(content: string) {
-  return content.startsWith("![") ? "Sent an image" : content;
-}
-
-export default function DirectChatsSidebar({ className }: { className?: string }) {
+/**
+ * The list column: its own toolbar (the h1, New message, search, Chats and People), then
+ * two-line 72px rows by recency with unread counts, and the sample notice at its foot.
+ */
+export default function DirectChatsSidebar({ threadOpen }: { threadOpen: boolean }) {
   const { profile } = useAuth();
   const pathname = usePathname();
-  const [chats, setChats] = useState<DMChat[]>([]);
-  const [reloadTrigger, setReloadTrigger] = useState(0);
-  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<"chats" | "people">("chats");
-  useNewIntent(() => setActiveTab("people"));
-  const [allUsers, setAllUsers] = useState<Profile[] | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; roomId: string } | null>(null);
-  // Read by the realtime handler; a ref so changing conversation does not tear down the subscriptions
-  const pathnameRef = useRef(pathname);
-  useEffect(() => {
-    pathnameRef.current = pathname;
-  }, [pathname]);
+  const router = useRouter();
+  const { compact, chats, loading, error, loadedAt, onlineUsers, reload, markRead, setFavorite, deleteChat, countMessages } = useHub();
 
+  const [tab, setTab] = useState<ListTab>("chats");
+  const [search, setSearch] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [people, setPeople] = useState<Profile[] | null>(null);
+  const [peopleError, setPeopleError] = useState<string | null>(null);
+  const [peopleKey, setPeopleKey] = useState(0);
+  const [menu, setMenu] = useState<{ anchor: MenuAnchor; chat: ChatEntry } | null>(null);
+  const [confirm, setConfirm] = useState<{ chat: ChatEntry; count: number } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Relative times ("8 min") stay true while the list is open
+  const [, setTick] = useState(0);
   useEffect(() => {
-    const handleClickOutside = () => setContextMenu(null);
-    document.addEventListener("click", handleClickOutside);
-    return () => document.removeEventListener("click", handleClickOutside);
+    const timer = window.setInterval(() => setTick((tick) => tick + 1), 60_000);
+    return () => window.clearInterval(timer);
   }, []);
 
-  const handleClearChat = async (roomId: string) => {
-    setContextMenu(null);
-    if (!window.confirm("Delete this conversation for both of you? Every message in it is removed and this can't be undone.")) return;
+  /* New message: the People list, with the search ready for a name */
+  const openPeople = useCallback(() => {
+    setTab("people");
+    requestAnimationFrame(() => searchRef.current?.focus());
+  }, []);
+  useNewIntent(openPeople);
 
-    // Deleting the room cascades to its messages and memberships
-    const { error } = await supabase.from("rooms").delete().eq("id", roomId);
-    if (!error) {
-      setChats((current) => current.filter((c) => c.roomId !== roomId));
-    }
-  };
-
+  // Arriving at /hub?new=1 from an open chat keeps this layout mounted, so read the flag on the way in
   useEffect(() => {
-    if (activeTab === "people" && allUsers === null && profile?.id) {
-      const loadUsers = async () => {
-        const { data } = await supabase.from("profiles").select("*").neq("id", profile.id).order("name", { ascending: true });
-        setAllUsers(((data as Profile[] | null) ?? []).filter((user) => user.status === "active"));
-      };
-      void loadUsers();
-    }
-  }, [activeTab, allUsers, profile?.id]);
+    if (pathname !== "/hub") return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("new")) return;
+    params.delete("new");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
+    const frame = requestAnimationFrame(openPeople);
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, openPeople]);
 
+  /* People: loaded the first time the tab opens */
   useEffect(() => {
-    if (!profile?.id) return;
-    let mounted = true;
-
+    if (tab !== "people" || people !== null || !profile?.id) return;
+    let alive = true;
     const load = async () => {
-      // 1. My memberships
-      const { data: myMemberships } = await supabase
-        .from("room_members")
-        .select("room_id, last_read_at, is_favorite")
-        .eq("user_id", profile.id);
-
-      const myRooms = Array.isArray(myMemberships) ? myMemberships : [];
-      // A direct-message room's id is the two member ids joined together, so it always contains mine.
-      // (Circle ids are slugs and may contain hyphens too, so a hyphen alone proves nothing.)
-      const privateRoomIds = myRooms.filter((m) => m.room_id.includes(profile.id)).map((m) => m.room_id);
-
-      if (privateRoomIds.length === 0) {
-        if (mounted) {
-          setChats([]);
-          setLoading(false);
-        }
+      const { data, error: loadError } = await supabase.from("profiles").select("*").neq("id", profile.id).order("name", { ascending: true });
+      if (!alive) return;
+      if (loadError) {
+        setPeopleError(loadError.message);
         return;
       }
-
-      // 2. The other person in each room
-      const { data: otherMembersData } = await supabase
-        .from("room_members")
-        .select("room_id, user_id, profiles(id, name, roll_no, programme, batch_year)")
-        .in("room_id", privateRoomIds)
-        .neq("user_id", profile.id);
-
-      const otherMembers = Array.isArray(otherMembersData) ? otherMembersData : [];
-
-      // 3. Latest messages per room (50 is enough to count unread)
-      const messagesResults = await Promise.all(
-        privateRoomIds.map((roomId) =>
-          supabase
-            .from("messages")
-            .select("room_id, content, created_at, sender_id")
-            .eq("room_id", roomId)
-            .order("created_at", { ascending: false })
-            .limit(50),
-        ),
-      );
-      const messages = messagesResults.flatMap((res) => res.data || []);
-
-      const builtChats: DMChat[] = [];
-      for (const myMem of myRooms) {
-        if (!privateRoomIds.includes(myMem.room_id)) continue;
-
-        const otherMem = otherMembers.find((o) => o.room_id === myMem.room_id);
-        if (!otherMem || !otherMem.profiles) continue;
-
-        const roomMsgs = messages.filter((m) => m.room_id === myMem.room_id);
-        const lastMsg = roomMsgs.length > 0 ? roomMsgs[0] : null;
-
-        const otherMsgs = roomMsgs.filter((m) => m.sender_id !== profile.id);
-        const unreadCount = myMem.last_read_at
-          ? otherMsgs.filter((m) => new Date(m.created_at) > new Date(myMem.last_read_at!)).length
-          : otherMsgs.length;
-
-        builtChats.push({
-          roomId: myMem.room_id,
-          otherUser: otherMem.profiles as unknown as Profile,
-          lastMessage: lastMsg,
-          lastReadAt: myMem.last_read_at || null,
-          isFavorite: myMem.is_favorite || false,
-          unreadCount,
-        });
-      }
-
-      builtChats.sort((a, b) => {
-        const dateA = a.lastMessage?.created_at ? new Date(a.lastMessage.created_at).getTime() : 0;
-        const dateB = b.lastMessage?.created_at ? new Date(b.lastMessage.created_at).getTime() : 0;
-        return dateB - dateA;
-      });
-
-      if (mounted) {
-        setChats(builtChats);
-        setLoading(false);
-      }
+      setPeopleError(null);
+      setPeople(((data as Profile[] | null) ?? []).filter((user) => user.status === "active"));
     };
-
     void load();
-
-    // Presence
-    const presence = supabase.channel("hub-presence");
-    presence
-      .on("presence", { event: "sync" }, () => {
-        const state = presence.presenceState();
-        const online = new Set<string>();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        Object.values(state).flat().forEach((p: any) => online.add(p.id));
-        setOnlineUsers(online);
-      })
-      .subscribe(async (status) => {
-        if (status === "SUBSCRIBED") {
-          await presence.track({ id: profile.id });
-        }
-      });
-
-    // Keep previews and unread counts current as messages arrive
-    const messagesChannel = supabase
-      .channel("hub-messages")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const newMsg = payload.new as any;
-
-        setChats((current) => {
-          const chatIdx = current.findIndex((c) => c.roomId === newMsg.room_id);
-          if (chatIdx === -1) {
-            // A message in a direct room we don't list yet: reload to pick it up
-            if (newMsg.room_id.includes(profile.id)) {
-              setTimeout(() => setReloadTrigger((prev) => prev + 1), 0);
-            }
-            return current;
-          }
-
-          const newChats = [...current];
-          const chat = { ...newChats[chatIdx] };
-          chat.lastMessage = { content: newMsg.content, created_at: newMsg.created_at, sender_id: newMsg.sender_id };
-
-          // Count as unread only if it is theirs and that conversation isn't open
-          if (newMsg.sender_id !== profile.id && !pathnameRef.current.includes(chat.otherUser.id)) {
-            chat.unreadCount += 1;
-          }
-
-          newChats.splice(chatIdx, 1);
-          newChats.unshift(chat);
-          return newChats;
-        });
-      })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, (payload) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const updatedMsg = payload.new as any;
-        setChats((current) => {
-          const chatIdx = current.findIndex((c) => c.roomId === updatedMsg.room_id);
-          if (chatIdx === -1) return current;
-
-          const chat = { ...current[chatIdx] };
-          // Only the preview of the latest message can change
-          if (chat.lastMessage && chat.lastMessage.created_at === updatedMsg.created_at) {
-            chat.lastMessage = { content: updatedMsg.content, created_at: updatedMsg.created_at, sender_id: updatedMsg.sender_id };
-            const newChats = [...current];
-            newChats[chatIdx] = chat;
-            return newChats;
-          }
-          return current;
-        });
-      })
-      .subscribe();
-
-    // New memberships, e.g. after opening someone from the People tab
-    const membersChannel = supabase
-      .channel("hub-members")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "room_members", filter: `user_id=eq.${profile.id}` }, () => {
-        setReloadTrigger((prev) => prev + 1);
-      })
-      .subscribe();
-
     return () => {
-      mounted = false;
-      supabase.removeChannel(presence);
-      supabase.removeChannel(messagesChannel);
-      supabase.removeChannel(membersChannel);
+      alive = false;
     };
-  }, [profile?.id, reloadTrigger]);
+  }, [tab, people, profile?.id, peopleKey]);
 
-  // Opening a conversation clears its unread badge
-  const markOpened = (roomId: string) =>
-    setChats((current) => current.map((chat) => (chat.roomId === roomId && chat.unreadCount ? { ...chat, unreadCount: 0 } : chat)));
-
-  const toggleFavorite = async (e: React.MouseEvent, chat: DMChat) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const newVal = !chat.isFavorite;
-    setChats((current) => current.map((c) => (c.roomId === chat.roomId ? { ...c, isFavorite: newVal } : c)));
-
-    await supabase.from("room_members").update({ is_favorite: newVal }).eq("room_id", chat.roomId).eq("user_id", profile?.id);
-  };
+  /* Back on a phone returns to the same place in the list */
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollTopRef = useRef(0);
+  useLayoutEffect(() => {
+    if (threadOpen) return;
+    const node = scrollRef.current;
+    if (node && scrollTopRef.current) node.scrollTop = scrollTopRef.current;
+  }, [threadOpen]);
 
   const query = search.trim().toLowerCase();
-  const filteredChats = useMemo(() => {
-    if (!query) return chats;
-    return chats.filter((c) => c.otherUser.name.toLowerCase().includes(query) || c.otherUser.roll_no.toLowerCase().includes(query));
-  }, [chats, query]);
-
-  const filteredUsers = useMemo(
-    () => (allUsers ?? []).filter((u) => !query || u.name.toLowerCase().includes(query) || u.roll_no?.toLowerCase().includes(query)),
-    [allUsers, query],
+  const visibleChats = useMemo(
+    () => (query ? chats.filter((chat) => chat.name.toLowerCase().includes(query) || chat.otherUser?.roll_no?.toLowerCase().includes(query)) : chats),
+    [chats, query],
   );
-
-  const favorites = filteredChats.filter((c) => c.isFavorite);
-  const recents = filteredChats.filter((c) => !c.isFavorite);
-  const globalActive = pathname.startsWith("/hub/global");
-
-  const chatItem = (chat: DMChat) => (
-    <ChatItem
-      key={chat.roomId}
-      chat={chat}
-      isActive={pathname.includes(chat.otherUser.id)}
-      isOnline={onlineUsers.has(chat.otherUser.id)}
-      onToggleFavorite={toggleFavorite}
-      onOpen={() => markOpened(chat.roomId)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setContextMenu({ x: e.clientX, y: e.clientY, roomId: chat.roomId });
-      }}
-    />
+  const visiblePeople = useMemo(
+    () => (people ?? []).filter((user) => !query || user.name.toLowerCase().includes(query) || user.roll_no?.toLowerCase().includes(query)),
+    [people, query],
   );
+  const directCount = chats.filter((chat) => chat.kind === "dm").length;
+
+  const askDelete = async (chat: ChatEntry) => {
+    const count = await countMessages(chat.roomId);
+    setConfirm({ chat, count });
+  };
+
+  const confirmDelete = async () => {
+    if (!confirm) return;
+    setDeleting(true);
+    const failure = await deleteChat(confirm.chat.roomId);
+    setDeleting(false);
+    if (failure) {
+      toast.error(`Couldn't delete the chat with ${confirm.chat.name}.`);
+      return;
+    }
+    toast(`Deleted chat with ${confirm.chat.name}.`);
+    if (pathname === confirm.chat.href) router.push("/hub");
+    setConfirm(null);
+  };
+
+  const Title = compact && threadOpen ? "h2" : "h1";
+  const myId = profile?.id ?? "";
 
   return (
-    <nav aria-label="Conversations" className={cn("w-full shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sheet)] md:w-80 xl:w-96", className)}>
-      {/* Title, search and filter chips */}
-      <div className="flex shrink-0 flex-col gap-3 px-4 pb-3 pt-4">
-        <h2 className="font-display text-[1.375rem] font-bold">Chats</h2>
-        <div className="relative">
-          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]" />
-          <input
+    <section
+      aria-label="Chat list"
+      className={cn(
+        "min-h-0 w-full shrink-0 flex-col bg-[var(--ground)] @min-[640px]/hub:w-80 @min-[900px]/hub:w-96",
+        threadOpen ? "hidden @min-[640px]/hub:flex" : "flex",
+      )}
+    >
+      {/* Toolbar */}
+      <div className="shrink-0 px-4 pb-1 pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <Title className="text-h1 truncate">Direct Chats</Title>
+          <Button variant="primary" onClick={openPeople}>
+            New message
+          </Button>
+        </div>
+        <div className="relative mt-3">
+          <Search size={16} strokeWidth={1.5} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
+          <Input
+            ref={searchRef}
+            type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={activeTab === "chats" ? "Search chats" : "Search by name or roll number"}
-            aria-label="Search"
-            className="h-11 w-full rounded-full bg-[var(--search-bg)] pl-11 pr-4 text-[0.9375rem] text-[var(--fg-default)] outline-none transition-shadow placeholder:text-[var(--fg-muted)] focus:ring-2 focus:ring-[var(--fg-default)]"
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && search) setSearch("");
+            }}
+            placeholder={tab === "chats" ? "Search chats" : "Search people"}
+            aria-label={tab === "chats" ? "Search chats" : "Search people"}
+            className="pl-10"
           />
         </div>
-
-        <div role="tablist" aria-label="Show" className="flex gap-2">
-          {([
-            ["chats", "Chats"],
-            ["people", "People"],
-          ] as const).map(([tab, label]) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
-              className={cn(
-                "h-8 rounded-full px-4 text-sm font-medium transition-colors",
-                activeTab === tab
-                  ? "bg-[var(--fg-default)] text-[var(--bg-base)]"
-                  : "border border-[var(--border-strong)] text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          className="mt-2"
+          label="Show"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: "chats", label: "Chats" },
+            { value: "people", label: "People" },
+          ]}
+        />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-2 pb-3">
-        {activeTab === "chats" ? (
+      {/* Rows */}
+      <div
+        ref={scrollRef}
+        onScroll={(event) => {
+          scrollTopRef.current = event.currentTarget.scrollTop;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-2"
+      >
+        {tab === "chats" ? (
           <>
-            <Link
-              href="/hub/global"
-              aria-current={globalActive ? "page" : undefined}
-              className={cn("flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors", globalActive ? "bg-[var(--nav-active)]" : "hover:bg-[var(--nav-hover)]")}
-            >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--fg-default)] text-[var(--bg-base)]">
-                <Hash size={20} />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-[var(--fg-default)]">Global Hub</span>
-                <span className="block truncate text-xs text-[var(--fg-muted)]">Department-wide channel</span>
-              </span>
-            </Link>
+            {error ? <ErrorBlock what="chats" lastUpdated={loadedAt ? clockTime(loadedAt) : undefined} onRetry={reload} className="px-2 pb-2" /> : null}
 
-            {favorites.length > 0 && (
-              <section className="mt-4">
-                <h3 className="text-overline mb-1.5 flex items-center gap-1.5 px-2.5 text-xs text-[var(--fg-faint)]">
-                  <Star size={11} /> Favourites
-                </h3>
-                <div className="space-y-0.5">{favorites.map(chatItem)}</div>
-              </section>
-            )}
-
-            <section className="mt-4">
-              <h3 className="text-overline mb-1.5 px-2.5 text-xs text-[var(--fg-faint)]">Direct messages</h3>
-              {loading ? (
-                <div className="space-y-2 px-2.5 py-1" aria-label="Loading chats">
-                  {[0, 1, 2].map((n) => (
-                    <div key={n} className="flex animate-skeleton items-center gap-3">
-                      <span className="h-10 w-10 rounded-full bg-[var(--bg-subtle)]" />
-                      <span className="h-3 flex-1 rounded bg-[var(--bg-subtle)]" />
-                    </div>
-                  ))}
-                </div>
-              ) : filteredChats.length === 0 ? (
-                <div className="px-3 py-8 text-center">
-                  <MessageSquare size={20} className="mx-auto mb-2 text-[var(--fg-faint)]" />
-                  <p className="text-[0.8125rem] font-medium text-[var(--fg-muted)]">{query ? "No chats match your search." : "No conversations yet."}</p>
-                  {!query && (
-                    <button type="button" onClick={() => setActiveTab("people")} className="mt-2 text-xs font-semibold text-[var(--accent)] hover:underline">
-                      Find a classmate
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-0.5">{recents.map(chatItem)}</div>
-              )}
-            </section>
-          </>
-        ) : (
-          <section>
-            <h3 className="text-overline mb-1.5 px-2.5 pt-1 text-xs text-[var(--fg-faint)]">Classmates</h3>
-            {allUsers === null ? (
-              <p className="px-3 py-6 text-center text-xs text-[var(--fg-muted)]">Loading directory…</p>
-            ) : filteredUsers.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs text-[var(--fg-muted)]">Nobody matches “{search}”.</p>
+            {loading && chats.length === 0 && !error ? (
+              <RowSkeletons count={6} label="Loading chats" />
             ) : (
-              <div className="space-y-0.5">
-                {filteredUsers.map((user) => (
-                  <Link key={user.id} href={`/hub/${user.id}`} className="flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-[var(--nav-hover)]">
-                    <Avatar name={user.name} src={user.avatar_url} size={48} online={onlineUsers.has(user.id)} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-[var(--fg-default)]">{user.name}</span>
-                      <span className="block truncate text-xs text-[var(--fg-muted)]">
-                        {user.roll_no}, {user.programme}
-                      </span>
-                    </span>
-                  </Link>
+              <ul className="flex flex-col gap-0.5">
+                {visibleChats.map((chat) => (
+                  <ChatRow
+                    key={chat.roomId}
+                    chat={chat}
+                    myId={myId}
+                    selected={pathname === chat.href}
+                    online={chat.otherUser ? onlineUsers.has(chat.otherUser.id) : false}
+                    onOpen={() => markRead(chat.roomId, false)}
+                    onContextMenu={
+                      chat.kind === "dm"
+                        ? (event) => {
+                            event.preventDefault();
+                            setMenu({ anchor: menuAnchor(event, 2), chat });
+                          }
+                        : undefined
+                    }
+                  />
                 ))}
-              </div>
+              </ul>
             )}
-          </section>
+
+            {!loading && query && visibleChats.length === 0 ? (
+              <EmptyState
+                className="mx-2 mt-2"
+                title={`No chats match "${search.trim()}".`}
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => setTab("people")}>
+                    Search people
+                  </Button>
+                }
+              />
+            ) : null}
+
+            {!loading && !error && !query && directCount === 0 ? (
+              <EmptyState
+                className="mx-2 mt-2"
+                title="No direct chats yet."
+                action={
+                  <Button variant="secondary" size="sm" onClick={openPeople}>
+                    Find a classmate
+                  </Button>
+                }
+              />
+            ) : null}
+          </>
+        ) : peopleError ? (
+          <ErrorBlock
+            what="people"
+            onRetry={() => {
+              setPeopleError(null);
+              setPeopleKey((key) => key + 1);
+            }}
+            className="px-2"
+          />
+        ) : people === null ? (
+          <RowSkeletons count={5} label="Loading people" />
+        ) : visiblePeople.length === 0 ? (
+          <EmptyState
+            className="mx-2 mt-2"
+            title={query ? `No one matches "${search.trim()}".` : "No classmates have joined yet."}
+            action={
+              query ? (
+                <Button variant="secondary" size="sm" onClick={() => setSearch("")}>
+                  Clear search
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          <ul className="flex flex-col gap-0.5" aria-label="People">
+            {visiblePeople.map((user) => (
+              <PersonRow key={user.id} user={user} selected={pathname === `/hub/${user.id}`} online={onlineUsers.has(user.id)} />
+            ))}
+          </ul>
         )}
       </div>
 
-      {contextMenu && (
-        <div
-          role="menu"
-          className="fixed z-50 min-w-[210px] animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => handleClearChat(contextMenu.roomId)}
-            className="flex w-full items-center gap-3.5 px-4 py-2.5 text-sm text-[var(--error)] transition-colors hover:bg-[var(--nav-hover)]"
-          >
-            <Trash2 size={14} />
-            Delete conversation
-          </button>
+      {isDemoMode ? (
+        <div className="shrink-0 px-4 pb-4 pt-1">
+          <SampleNotice />
         </div>
-      )}
-    </nav>
+      ) : null}
+
+      {menu ? (
+        <FloatingMenu
+          anchor={menu.anchor}
+          label={`${menu.chat.name}, chat actions`}
+          onClose={() => setMenu(null)}
+          items={[
+            menu.chat.isFavorite
+              ? { label: "Remove from favourites", icon: StarOff, onSelect: () => void setFavorite(menu.chat.roomId, false) }
+              : { label: "Add to favourites", icon: Star, onSelect: () => void setFavorite(menu.chat.roomId, true) },
+            { label: "Delete chat", icon: Trash2, danger: true, onSelect: () => void askDelete(menu.chat) },
+          ]}
+        />
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        onClose={() => (deleting ? undefined : setConfirm(null))}
+        onConfirm={() => void confirmDelete()}
+        title={confirm ? `Delete chat with ${confirm.chat.name}?` : ""}
+        description={confirm ? deleteChatDescription(confirm.count) : ""}
+        confirmLabel="Delete chat"
+        loading={deleting}
+      />
+    </section>
   );
 }
 
-function ChatItem({
-  chat, isActive, isOnline, onToggleFavorite, onOpen, onContextMenu,
+/* ═══ Rows ══════════════════════════════════════════════════════════════════ */
+
+function ChatRow({
+  chat,
+  myId,
+  selected,
+  online,
+  onOpen,
+  onContextMenu,
 }: {
-  chat: DMChat;
-  isActive: boolean;
-  isOnline: boolean;
-  onToggleFavorite: (e: React.MouseEvent, chat: DMChat) => void;
+  chat: ChatEntry;
+  myId: string;
+  selected: boolean;
+  online: boolean;
   onOpen: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
-  const unread = chat.unreadCount > 0 && !isActive;
+  const unread = chat.unreadCount > 0 && !selected;
+  const last = chat.lastMessage;
+  const who = last ? (last.sender_id === myId ? "You: " : last.senderName ? `${last.senderName}: ` : "") : "";
+  const preview = last ? `${who}${plainPreview(last.content)}` : chat.kind === "global" ? "Department-wide channel" : "No messages yet";
 
   return (
-    <Link
-      href={`/hub/${chat.otherUser.id}`}
-      onClick={onOpen}
-      onContextMenu={onContextMenu}
-      aria-current={isActive ? "page" : undefined}
-      className={cn("group relative flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors", isActive ? "bg-[var(--nav-active)]" : "hover:bg-[var(--nav-hover)]")}
-    >
-      <Avatar name={chat.otherUser.name} src={chat.otherUser.avatar_url} size={48} online={isOnline} />
-
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className={cn("truncate text-sm text-[var(--fg-default)]", unread ? "font-bold" : "font-semibold")}>{chat.otherUser.name}</span>
-          {chat.lastMessage && (
-            <span className={cn("shrink-0 text-xs tabular", unread ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-faint)]")}>
-              {shortStamp(chat.lastMessage.created_at)}
-            </span>
-          )}
-        </span>
-        <span className="mt-0.5 flex items-center justify-between gap-2">
-          <span className={cn("truncate text-xs", unread ? "font-medium text-[var(--fg-default)]" : "text-[var(--fg-muted)]")}>
-            {chat.lastMessage ? previewOf(chat.lastMessage.content) : "No messages yet"}
+    <li>
+      <Link
+        href={chat.href}
+        onClick={onOpen}
+        onContextMenu={onContextMenu}
+        aria-current={selected ? "page" : undefined}
+        className={cn(rowClasses, selected ? "bg-[var(--active)]" : "hover:bg-[var(--surface)]")}
+      >
+        {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-0 w-0.5 rounded-full bg-[var(--accent)]" /> : null}
+        <Avatar name={chat.name} src={chat.avatarUrl} size={48} online={online} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className={cn("min-w-0 flex-1 truncate text-sm text-[var(--text)]", unread ? "font-semibold" : "font-normal")}>{chat.name}</span>
+            {chat.isFavorite ? (
+              <>
+                <Star size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-[var(--muted)]" />
+                <span className="sr-only">Favourite</span>
+              </>
+            ) : null}
+            {last ? (
+              <time dateTime={last.created_at} className="shrink-0 text-xs text-[var(--muted)] tabular">
+                {timeShort(last.created_at)}
+              </time>
+            ) : null}
           </span>
-          {unread ? (
-            <span className="tabular flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--highlight)] px-1.5 text-xs font-semibold text-[var(--highlight-fg)]">
-              {chat.unreadCount}
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => onToggleFavorite(e, chat)}
-              aria-label={chat.isFavorite ? "Remove from favourites" : "Add to favourites"}
-              aria-pressed={chat.isFavorite}
-              className={cn(
-                "shrink-0 rounded p-0.5 transition-opacity",
-                chat.isFavorite ? "text-[var(--warning)]" : "text-[var(--fg-faint)] opacity-0 hover:text-[var(--warning)] focus-visible:opacity-100 group-hover:opacity-100",
-              )}
-            >
-              <Star size={13} className={chat.isFavorite ? "fill-current" : ""} />
-            </button>
-          )}
+          <span className="mt-0.5 flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm text-[var(--muted)]">{preview}</span>
+            {unread ? (
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-xs text-[var(--primary-ink)] tabular">
+                <span aria-hidden="true">{chat.unreadCount}</span>
+                <span className="sr-only">{chat.unreadCount} unread</span>
+              </span>
+            ) : null}
+          </span>
         </span>
-      </span>
-    </Link>
+      </Link>
+    </li>
+  );
+}
+
+function PersonRow({ user, selected, online }: { user: Profile; selected: boolean; online: boolean }) {
+  const detail = [user.roll_no, formatBadge(user.programme, user.batch_year)].filter(Boolean).join(", ");
+  return (
+    <li>
+      <Link
+        href={`/hub/${user.id}`}
+        aria-current={selected ? "page" : undefined}
+        className={cn("group", rowClasses, selected ? "bg-[var(--active)]" : "hover:bg-[var(--surface)]")}
+      >
+        {selected ? <span aria-hidden="true" className="absolute inset-y-3 left-0 w-0.5 rounded-full bg-[var(--accent)]" /> : null}
+        <Avatar name={user.name} src={user.avatar_url} size={48} online={online} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm text-[var(--text)]">{user.name}</span>
+          <span className="block truncate text-sm text-[var(--muted)]">{detail || <Missing label="No roll number" />}</span>
+        </span>
+        <span className={buttonClasses({ variant: "secondary", size: "sm", className: "group-hover:shadow-[inset_0_0_0_1px_var(--control-strong)]" })}>Message</span>
+      </Link>
+    </li>
+  );
+}
+
+function RowSkeletons({ count, label }: { count: number; label: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col gap-0.5">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="flex h-18 items-center gap-3 px-3">
+          <Bar className="h-12 w-12 rounded-full" />
+          <span className="flex min-w-0 flex-1 flex-col gap-2">
+            <span className="flex items-center justify-between gap-3">
+              <Bar className="h-4 w-36 rounded-[var(--radius-bar)]" />
+              <Bar className="h-3 w-10 rounded-[var(--radius-bar)]" />
+            </span>
+            <Bar className="h-4 w-52 max-w-full rounded-[var(--radius-bar)]" />
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

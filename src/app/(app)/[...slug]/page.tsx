@@ -1,38 +1,22 @@
-import { Compass } from "lucide-react";
-import { navItems } from "@/components/navItems";
+import type { Metadata } from "next";
 import { ButtonLink } from "@/components/ui/Button";
-import Link from "next/link";
 
-/** Catch-all for unknown workspace URLs: a not-found page that points back to real modules. */
+export const metadata: Metadata = { title: "Page not found" };
+
+/** Catch-all for unknown workspace URLs: one h1, one plain sentence, the way back. */
 export default async function Page({ params }: { params: Promise<{ slug: string[] }> }) {
   const { slug } = await params;
   const path = `/${slug.join("/")}`;
 
   return (
-    <div className="mx-auto flex min-h-[60vh] max-w-lg flex-col items-center justify-center text-center">
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--border-default)] bg-[var(--bg-raised)] text-[var(--fg-faint)]">
-        <Compass size={22} />
-      </div>
-      <p className="text-overline mb-2 text-[var(--fg-faint)]">Page not found</p>
-      <h1 className="text-h1">Nothing is filed here</h1>
-      <p className="text-body mt-3">
-        There is no page at <span className="text-mono break-all text-[var(--fg-default)]">{path}</span>. It may have moved, or the link may be mistyped.
+    <section className="max-w-[400px] py-12">
+      <h1 className="text-h1">Page not found</h1>
+      <p className="text-body mt-2">
+        There is no page at <span className="break-all text-[var(--text)]">{path}</span>. The link may be mistyped, or the page has moved.
       </p>
-      <ButtonLink href="/dashboard" size="lg" className="mt-7">
+      <ButtonLink href="/dashboard" variant="secondary" className="mt-6">
         Back to dashboard
       </ButtonLink>
-      <nav aria-label="Modules" className="mt-8 flex flex-wrap justify-center gap-2 border-t border-[var(--border-default)] pt-6">
-        {navItems.filter((item) => item.key !== "dashboard").map((item) => (
-          <Link
-            key={item.key}
-            href={item.href}
-            className="inline-flex items-center gap-2 rounded-full border border-[var(--border-default)] bg-[var(--bg-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg-default)]"
-          >
-            <item.icon size={13} style={{ color: item.color }} />
-            {item.name}
-          </Link>
-        ))}
-      </nav>
-    </div>
+    </section>
   );
 }

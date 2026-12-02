@@ -20,7 +20,7 @@ export function LogoMark({ size = 28, className }: { size?: number; className?: 
 }
 
 export function Wordmark({ className }: { className?: string }) {
-  return <span className={cn("font-display text-[1.125rem] font-bold leading-none text-[var(--fg-default)]", className)}>ChemSAGE</span>;
+  return <span className={cn("text-[length:var(--fs-lead)] font-semibold leading-none text-[var(--text)]", className)}>ChemSAGE</span>;
 }
 
 export function Logo({ size = 26, className }: { size?: number; className?: string; subtitle?: string }) {

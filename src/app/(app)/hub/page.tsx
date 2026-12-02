@@ -1,30 +1,44 @@
-import { Hash, MessageSquare, Sigma, Users } from "lucide-react";
+"use client";
 
-const TIPS = [
-  { icon: Users, text: "Open the People tab to start a conversation with any classmate." },
-  { icon: Hash, text: "Global Hub is the department-wide channel. Everyone can read it." },
-  { icon: Sigma, text: "Wrap maths in $…$ and it renders as LaTeX." },
-];
+import { ButtonLink } from "@/components/ui/Button";
+import { useHub } from "./HubContext";
+import { Bar } from "./ThreadParts";
 
-export default function HubDirectoryPage() {
+/**
+ * The open region with no chat chosen states who is waiting: "2 unread from Meera
+ * Subramanian." with Open chat, or "No chat open." when nothing is unread.
+ */
+export default function HubIndexPage() {
+  const { chats, loading, markRead } = useHub();
+
+  // Newest first, so Open chat lands on the latest unread conversation
+  const waiting = chats
+    .filter((chat) => chat.unreadCount > 0)
+    .sort((a, b) => new Date(b.lastMessage?.created_at ?? 0).getTime() - new Date(a.lastMessage?.created_at ?? 0).getTime());
+  const total = waiting.reduce((sum, chat) => sum + chat.unreadCount, 0);
+
+  let sentence = "No chat open.";
+  if (waiting.length === 1) sentence = `${total} unread from ${waiting[0].name}.`;
+  else if (waiting.length === 2) sentence = `${total} unread from ${waiting[0].name} and ${waiting[1].name}.`;
+  else if (waiting.length > 2) sentence = `${total} unread from ${waiting[0].name} and ${waiting.length - 1} others.`;
+
   return (
-    <div className="flex h-full flex-1 flex-col items-center justify-center bg-[var(--bg-inset)] p-8">
-      <div className="w-full max-w-sm text-center">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--mod-hub)]/12 text-[var(--mod-hub)]">
-          <MessageSquare size={22} />
+    <section aria-label="Open chat" className="flex h-full min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+      {loading && chats.length === 0 ? (
+        <div role="status" aria-label="Loading chats" className="flex flex-col items-center gap-3">
+          <Bar className="h-5 w-60 rounded-[var(--radius-bar)]" />
+          <Bar className="h-11 w-28 rounded-full" />
         </div>
-        <h2 className="text-h1">Pick a conversation</h2>
-        <p className="text-body mt-2">Choose a chat on the left, or start a new one.</p>
-
-        <ul className="mt-7 space-y-3 border-t border-[var(--border-default)] pt-6 text-left">
-          {TIPS.map((tip) => (
-            <li key={tip.text} className="flex items-start gap-3 text-[0.8125rem] leading-snug text-[var(--fg-muted)]">
-              <tip.icon size={16} className="mt-0.5 shrink-0 text-[var(--mod-hub)]" />
-              {tip.text}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+      ) : (
+        <>
+          <p className="text-sm text-[var(--text)] tabular">{sentence}</p>
+          {waiting.length > 0 ? (
+            <ButtonLink href={waiting[0].href} variant="secondary" onClick={() => markRead(waiting[0].roomId, false)}>
+              Open chat
+            </ButtonLink>
+          ) : null}
+        </>
+      )}
+    </section>
   );
 }

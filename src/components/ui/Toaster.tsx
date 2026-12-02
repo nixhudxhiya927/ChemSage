@@ -3,7 +3,7 @@
 import { Toaster as SonnerToaster } from "sonner";
 import { useTheme } from "@/components/theme/ThemeToggle";
 
-/** Toast host, styled with the design tokens and following the app theme. */
+/** Toast host: the overlay surface, the soft floating shadow, Instrument Sans. Toasts name the change and offer Undo. */
 export function Toaster() {
   const [theme] = useTheme();
   return (
@@ -15,12 +15,13 @@ export function Toaster() {
       closeButton
       toastOptions={{
         style: {
-          background: "var(--bg-overlay)",
-          color: "var(--fg-default)",
-          border: "1px solid var(--border-default)",
-          borderRadius: "var(--radius-lg)",
+          background: "var(--overlay)",
+          color: "var(--text)",
+          border: "1px solid var(--border)",
+          borderRadius: "var(--radius-inner)",
           boxShadow: "var(--elev-lg)",
-          fontFamily: "var(--font-sans)",
+          fontFamily: "var(--font)",
+          fontSize: "var(--fs-body)",
         },
       }}
     />

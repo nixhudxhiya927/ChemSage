@@ -7,6 +7,7 @@ import { CalendarPlus, FolderUp, ListPlus, MessageSquarePlus, Plus, Shield, User
 import { isNavItemActive, navGroups, navItems, type NavItem } from "./navItems";
 import { requestNew } from "@/lib/intent";
 import { useAuth } from "@/providers/AuthProvider";
+import { useNavCounts } from "@/lib/navCounts";
 import { cn } from "@/lib/utils";
 
 const NEW_ACTIONS: Array<{ label: string; href: string; icon: LucideIcon }> = [
@@ -24,29 +25,37 @@ const NEW_ACTIONS: Array<{ label: string; href: string; icon: LucideIcon }> = [
 export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { profile } = useAuth();
+  const counts = useNavCounts();
 
   return (
-    <nav aria-label="Workspace" className={cn("flex h-full flex-col overflow-y-auto pb-4", collapsed ? "w-20 items-center px-2" : "w-64 px-3")}>
+    <nav aria-label="Workspace" className={cn("flex h-full flex-col overflow-y-auto pb-4", collapsed ? "w-[var(--sidebar-compact)] items-center px-1" : "w-[var(--sidebar-width)] px-3")}>
       <NewButton collapsed={collapsed} onNavigate={onNavigate} />
 
-      <div className={cn("mt-4 w-full", collapsed ? "space-y-3" : "")}>
+      {!collapsed ? <p className="mt-3 px-4 text-xs text-[var(--muted)]">IIT Madras Chemistry, Batch 2025</p> : null}
+
+      <div className={cn("mt-3 w-full", collapsed ? "space-y-1" : "")}>
         {navGroups.map((group, index) => (
-          <ul key={group} aria-label={group} className={cn(collapsed ? "space-y-3" : "space-y-0.5", !collapsed && index > 0 && "mt-4")}>
+          <ul key={group} aria-label={group} className={cn(collapsed ? "space-y-1" : "", !collapsed && index > 0 && "mt-3")}>
             {navItems
               .filter((item) => item.group === group)
               .map((item) => (
                 <li key={item.key}>
-                  <NavRow item={item} active={isNavItemActive(pathname, item.href)} collapsed={collapsed} onNavigate={onNavigate} />
+                  <NavRow
+                    item={item.key === "hub" && counts.unread ? { ...item, count: counts.unread } : item}
+                    active={isNavItemActive(pathname, item.href)}
+                    collapsed={collapsed}
+                    onNavigate={onNavigate}
+                  />
                 </li>
               ))}
           </ul>
         ))}
 
         {profile?.role === "admin" ? (
-          <ul className={cn(collapsed ? "mt-3" : "mt-4")}>
+          <ul className={cn(collapsed ? "mt-1" : "mt-3")}>
             <li>
               <NavRow
-                item={{ key: "dashboard", name: "Admin", short: "Admin", href: "/admin", icon: Shield, color: "", group: "Workspace", blurb: "" }}
+                item={{ key: "dashboard", name: "Admin", short: "Admin", href: "/admin", icon: Shield, color: "", group: "Workspace", blurb: "", count: counts.waiting || undefined }}
                 active={pathname.startsWith("/admin")}
                 collapsed={collapsed}
                 onNavigate={onNavigate}
@@ -63,16 +72,16 @@ function NavRow({ item, active, collapsed, onNavigate }: { item: NavItem; active
   if (collapsed) {
     // Rail: the active pill sits behind the icon, the label sits underneath
     return (
-      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="group flex flex-col items-center gap-1">
+      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="group flex min-h-11 w-16 flex-col items-center gap-0.5 py-1">
         <span
           className={cn(
-            "flex h-8 w-14 items-center justify-center rounded-full transition-colors",
-            active ? "bg-[var(--nav-active)] text-[var(--fg-default)]" : "text-[var(--fg-muted)] group-hover:bg-[var(--nav-hover)] group-hover:text-[var(--fg-default)]",
+            "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-[var(--t-ui)]",
+            active ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--muted)] group-hover:bg-[var(--hover)] group-hover:text-[var(--text)]",
           )}
         >
-          <item.icon size={20} strokeWidth={active ? 2.3 : 1.8} />
+          <item.icon size={18} strokeWidth={1.5} />
         </span>
-        <span className={cn("text-xs", active ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-muted)]")}>{item.short}</span>
+        <span className={cn("text-xs", active ? "font-medium text-[var(--text)]" : "text-[var(--muted)]")}>{item.short}</span>
       </Link>
     );
   }
@@ -83,14 +92,15 @@ function NavRow({ item, active, collapsed, onNavigate }: { item: NavItem; active
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-11 items-center gap-4 rounded-full px-4 text-[0.9375rem] transition-colors",
+        "flex h-11 items-center gap-3 rounded-full border-y-4 border-transparent bg-clip-padding px-3 text-sm transition-colors duration-[var(--t-ui)]",
         active
-          ? "bg-[var(--nav-active)] font-semibold text-[var(--fg-default)]"
-          : "text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
+          ? "bg-[var(--active)] font-medium text-[var(--text)]"
+          : "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
       )}
     >
-      <item.icon size={20} strokeWidth={active ? 2.3 : 1.8} className="shrink-0" />
-      <span className="truncate">{item.name}</span>
+      <item.icon size={16} strokeWidth={1.5} className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{item.name}</span>
+      {item.count ? <span className="tabular text-xs text-[var(--muted)]">{item.count}</span> : null}
     </Link>
   );
 }
@@ -124,18 +134,18 @@ function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?:
         aria-expanded={open}
         aria-label="New"
         className={cn(
-          "flex items-center gap-3 rounded-[16px] bg-[var(--bg-sheet)] font-medium text-[var(--fg-default)] shadow-[0_1px_2px_rgba(0,0,0,0.12),0_2px_6px_rgba(0,0,0,0.08)] transition-shadow hover:shadow-[0_2px_4px_rgba(0,0,0,0.14),0_6px_14px_rgba(0,0,0,0.12)] dark:shadow-none dark:ring-1 dark:ring-[var(--border-strong)]",
-          collapsed ? "h-14 w-14 justify-center" : "h-14 pl-5 pr-7 text-[0.9375rem]",
+          "flex items-center gap-3 rounded-full bg-[var(--ground)] font-medium text-[var(--text)] shadow-[inset_0_0_0_1px_var(--control)] transition-[background-color,box-shadow,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] hover:bg-[var(--hover)] hover:shadow-[inset_0_0_0_1px_var(--control-strong)] active:scale-[0.985]",
+          collapsed ? "h-14 w-14 justify-center" : "h-14 pl-5 pr-7 text-sm",
         )}
       >
-        <Plus size={22} strokeWidth={2} />
+        <Plus size={20} strokeWidth={1.75} />
         {!collapsed && "New"}
       </button>
 
       {open ? (
         <div
           role="menu"
-          className="absolute left-0 top-full z-50 mt-2 w-60 animate-scale-in rounded-[var(--radius-lg)] bg-[var(--bg-overlay)] py-2 shadow-[var(--elev-lg)]"
+          className="absolute left-0 top-full z-50 mt-2 w-60 origin-top-left animate-scale-in rounded-[var(--radius-lg)] bg-[var(--overlay)] py-2 shadow-[var(--elev-lg)]"
         >
           {NEW_ACTIONS.map((action) => (
             <button
@@ -147,9 +157,9 @@ function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?:
                 onNavigate?.();
                 requestNew(action.href, router.push);
               }}
-              className="flex w-full items-center gap-4 px-5 py-3 text-left text-[0.9375rem] text-[var(--fg-default)] transition-colors hover:bg-[var(--nav-hover)]"
+              className="flex min-h-11 w-full items-center gap-3 px-5 text-left text-sm text-[var(--text)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]"
             >
-              <action.icon size={19} className="text-[var(--fg-muted)]" />
+              <action.icon size={16} strokeWidth={1.5} className="text-[var(--muted)]" />
               {action.label}
             </button>
           ))}

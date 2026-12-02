@@ -2,64 +2,61 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
-import { AuthHeading, DemoNotice, Field, PasswordField } from "@/components/auth/AuthFields";
+import { AuthHeading, AuthLine, AuthLinks, AuthStep, DemoLine, Field, FormError, PasswordField } from "@/components/auth/AuthFields";
 import { Button, ButtonLink } from "@/components/ui/Button";
-import { InlineAlert } from "@/components/ui/Feedback";
-import { fieldClasses } from "@/components/ui/Input";
+import { FieldError, fieldClasses } from "@/components/ui/Input";
 import { createClientComponentClient, isDemoMode } from "@/lib/supabase";
 import { isSmailEmail, normalizeEmail } from "@/lib/rollno";
 
 const supabase = createClientComponentClient();
 const CODE_LENGTH = 6;
+const MIN_PASSWORD = 6;
+const RESEND_AFTER = 60;
+
+type Step = "email" | "code" | "done";
+type Errors = Partial<Record<"email" | "code" | "password" | "confirm" | "form", string>>;
+
+const emptyCode = () => Array<string>(CODE_LENGTH).fill("");
+const countdown = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export default function ForgotPasswordPage() {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState<string[]>(Array(CODE_LENGTH).fill(""));
+  const [otp, setOtp] = useState<string[]>(emptyCode);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [timer, setTimer] = useState(60);
+  // A recovery code works once: after it verifies, a retry only sets the password
+  const [verified, setVerified] = useState(false);
+  const [timer, setTimer] = useState(RESEND_AFTER);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
   const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+  const doneRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (step !== 2 || timer <= 0) return;
+    if (step !== "code" || timer <= 0) return;
     const interval = setInterval(() => setTimer((value) => value - 1), 1000);
     return () => clearInterval(interval);
   }, [step, timer]);
 
+  // Step 2 replaces step 1 in place; focus moves to the code field
   useEffect(() => {
-    if (step === 2) inputsRef.current[0]?.focus();
+    if (step === "code") inputsRef.current[0]?.focus();
+    if (step === "done") doneRef.current?.focus();
   }, [step]);
 
   const otpValue = useMemo(() => otp.join(""), [otp]);
+  const address = normalizeEmail(email);
 
-  const sendOtp = async () => {
-    const normalizedEmail = normalizeEmail(email);
-    if (!isSmailEmail(normalizedEmail)) {
-      throw new Error("Enter your IITM smail address or a valid roll number.");
-    }
-    const { error: otpError } = await supabase.auth.resetPasswordForEmail(normalizedEmail);
+  const sendCode = async () => {
+    const { error: otpError } = await supabase.auth.resetPasswordForEmail(address);
     if (otpError) throw otpError;
-  };
-
-  /** Runs a step's async work with shared loading and error handling. */
-  const run = async (work: () => Promise<void>, fallback: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      await work();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : fallback);
-    } finally {
-      setLoading(false);
-    }
   };
 
   /** Fills the code boxes from `index`, so pasting the whole code works. */
   const writeDigits = (index: number, raw: string) => {
+    if (errors.code) setErrors((current) => ({ ...current, code: undefined }));
     const digits = raw.replace(/\D/g, "").slice(0, CODE_LENGTH - index).split("");
     if (!digits.length) {
       setOtp((current) => current.map((item, i) => (i === index ? "" : item)));
@@ -69,65 +66,104 @@ export default function ForgotPasswordPage() {
     inputsRef.current[Math.min(index + digits.length, CODE_LENGTH - 1)]?.focus();
   };
 
-  const back = () => {
-    setError(null);
-    if (step === 1) window.history.back();
-    else setStep((value) => (value - 1) as 1 | 2 | 3);
+  const submitEmail = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!isSmailEmail(address)) {
+      setErrors({ email: "Enter your IITM smail address or a valid roll number." });
+      event.currentTarget.querySelector<HTMLInputElement>('[name="username"]')?.focus();
+      return;
+    }
+    setLoading(true);
+    setErrors({});
+    try {
+      await sendCode();
+      setOtp(emptyCode());
+      setVerified(false);
+      setPassword("");
+      setConfirmPassword("");
+      setTimer(RESEND_AFTER);
+      setStep("code");
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Couldn't send the code. Try again." });
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (step === 4) {
+  const submitCode = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const found: Errors = {};
+    if (!verified && otpValue.length !== CODE_LENGTH) found.code = "Enter all 6 digits of the code.";
+    if (password.length < MIN_PASSWORD) found.password = `Use at least ${MIN_PASSWORD} characters.`;
+    else if (password !== confirmPassword) found.confirm = "Passwords don't match.";
+    if (Object.keys(found).length) {
+      setErrors(found);
+      // Focus the first field with red words under it
+      if (found.code) inputsRef.current[Math.max(0, otp.findIndex((digit) => !digit))]?.focus();
+      else event.currentTarget.querySelector<HTMLInputElement>(`[name="${found.password ? "new-password" : "confirm-password"}"]`)?.focus();
+      return;
+    }
+
+    setLoading(true);
+    setErrors({});
+    try {
+      if (!verified) {
+        const { error: verifyError } = await supabase.auth.verifyOtp({ email: address, token: otpValue, type: "recovery" });
+        if (verifyError) {
+          setErrors({ code: "That code is wrong or has expired." });
+          inputsRef.current[0]?.focus();
+          return;
+        }
+        setVerified(true);
+      }
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) throw updateError;
+      setStep("done");
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Couldn't set the password. Try again." });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resend = async () => {
+    setResending(true);
+    setErrors({});
+    try {
+      await sendCode();
+      setOtp(emptyCode());
+      setVerified(false);
+      setTimer(RESEND_AFTER);
+      inputsRef.current[0]?.focus();
+    } catch (caught) {
+      setErrors({ form: caught instanceof Error ? caught.message : "Couldn't resend the code. Try again." });
+    } finally {
+      setResending(false);
+    }
+  };
+
+  if (step === "done") {
     return (
-      <div className="animate-scale-in text-center">
-        <div className="mx-auto mb-5 flex h-12 w-12 items-center justify-center rounded-[var(--radius-lg)] border border-[var(--success-border)] bg-[var(--success-muted)] text-[var(--success)]">
-          <CheckCircle2 size={22} />
-        </div>
-        <h1 className="font-display text-[1.75rem] font-bold leading-tight">Password updated</h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-[var(--fg-muted)]">Your new password is set. Sign in with it to get back to the workspace.</p>
-        <ButtonLink href="/login" size="lg" block className="mt-7">
-          Go to sign in
+      <>
+        <AuthHeading ref={doneRef} title="Password updated">
+          <AuthLine>Sign in with your new password.</AuthLine>
+        </AuthHeading>
+        <ButtonLink href="/login" variant="primary" block>
+          Sign in
         </ButtonLink>
-      </div>
+      </>
     );
   }
 
-  return (
-    <div className="animate-fade-in">
-      <div className="mb-6 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={back}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--fg-muted)] transition-colors hover:text-[var(--fg-default)]"
-        >
-          <ArrowLeft size={14} /> Back
-        </button>
-        <span className="text-overline text-xs text-[var(--fg-faint)]" aria-label={`Step ${step} of 3`}>
-          Step {step} of 3
-        </span>
-      </div>
+  if (step === "email") {
+    return (
+      <>
+        <AuthHeading title="Reset password">
+          <AuthStep step={1} of={2} />
+          <AuthLine>We email a 6-digit code to your smail address.</AuthLine>
+        </AuthHeading>
 
-      {/* Progress through the three steps */}
-      <div aria-hidden="true" className="mb-7 grid grid-cols-3 gap-1.5">
-        {[1, 2, 3].map((n) => (
-          <span key={n} className={`h-1 rounded-full transition-colors ${n <= step ? "bg-[var(--accent)]" : "bg-[var(--tint-3)]"}`} />
-        ))}
-      </div>
-
-      {isDemoMode ? <DemoNotice>Demo mode: no email is sent, and any 6-digit code is accepted.</DemoNotice> : null}
-
-      {step === 1 ? (
-        <form
-          className="animate-slide-up space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              await sendOtp();
-              setOtp(Array(CODE_LENGTH).fill(""));
-              setStep(2);
-              setTimer(60);
-            }, "Unable to send the code.");
-          }}
-        >
-          <AuthHeading title="Reset your password" description="Enter your roll number and we'll email a 6-digit code to your smail address." />
+        <form className="space-y-4" onSubmit={submitEmail} noValidate>
           <Field
             label="IITM email or roll number"
             type="text"
@@ -136,127 +172,135 @@ export default function ForgotPasswordPage() {
             autoCapitalize="none"
             spellCheck={false}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (errors.email) setErrors({});
+            }}
             placeholder="CY25B013"
+            error={errors.email}
             required
             autoFocus
           />
-          <InlineAlert message={error} />
-          <Button type="submit" size="lg" block loading={loading}>
-            {loading ? "Sending…" : "Send code"}
+          <FormError>{errors.form}</FormError>
+          <Button type="submit" variant="primary" block loading={loading}>
+            {loading ? "Sending" : "Send code"}
           </Button>
         </form>
-      ) : null}
 
-      {step === 2 ? (
-        <form
-          className="animate-slide-up space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              if (otpValue.length !== CODE_LENGTH) throw new Error("Enter all 6 digits of the code.");
-              const { error: verifyError } = await supabase.auth.verifyOtp({ email: normalizeEmail(email), token: otpValue, type: "recovery" });
-              if (verifyError) throw verifyError;
-              setStep(3);
-            }, "Unable to verify the code.");
+        <AuthLinks>
+          <Link href="/login" className="text-link text-sm">
+            Back to sign in
+          </Link>
+        </AuthLinks>
+
+        {isDemoMode ? <DemoLine>Demo mode: no email is sent, and any 6-digit code works.</DemoLine> : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <AuthHeading title="Reset password">
+        <AuthStep step={2} of={2} />
+        <AuthLine>
+          We sent a 6-digit code to <span className="break-all text-[var(--text)]">{address}</span>.
+        </AuthLine>
+      </AuthHeading>
+
+      <form className="space-y-4" onSubmit={submitCode} noValidate>
+        <fieldset aria-describedby={errors.code ? "reset-code-error" : undefined} disabled={verified}>
+          <legend className="mb-2 text-sm font-medium text-[var(--text)]">Code from your email</legend>
+          <div className="flex gap-2">
+            {otp.map((digit, index) => (
+              <input
+                key={index}
+                ref={(node) => {
+                  inputsRef.current[index] = node;
+                }}
+                type="text"
+                inputMode="numeric"
+                autoComplete={index === 0 ? "one-time-code" : "off"}
+                aria-label={`Digit ${index + 1}`}
+                aria-invalid={errors.code ? true : undefined}
+                maxLength={CODE_LENGTH}
+                value={digit}
+                onChange={(e) => writeDigits(index, e.target.value)}
+                onFocus={(e) => e.target.select()}
+                onKeyDown={(e) => {
+                  if (e.key === "Backspace" && !otp[index]) inputsRef.current[index - 1]?.focus();
+                  if (e.key === "ArrowLeft") inputsRef.current[index - 1]?.focus();
+                  if (e.key === "ArrowRight") inputsRef.current[index + 1]?.focus();
+                }}
+                className={fieldClasses(Boolean(errors.code), "h-14 min-w-0 flex-1 px-0 text-center text-2xl tabular")}
+              />
+            ))}
+          </div>
+          <FieldError id="reset-code-error">{errors.code}</FieldError>
+        </fieldset>
+
+        <PasswordField
+          label="New password"
+          name="new-password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            if (errors.password || errors.confirm) setErrors((current) => ({ ...current, password: undefined, confirm: undefined }));
+          }}
+          error={errors.password}
+          hint={`At least ${MIN_PASSWORD} characters.`}
+          required
+          minLength={MIN_PASSWORD}
+        />
+        <PasswordField
+          label="Confirm new password"
+          name="confirm-password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value);
+            if (errors.confirm) setErrors((current) => ({ ...current, confirm: undefined }));
+          }}
+          error={errors.confirm}
+          required
+          minLength={MIN_PASSWORD}
+        />
+
+        <FormError>{errors.form}</FormError>
+
+        <Button type="submit" variant="primary" block loading={loading}>
+          {loading ? "Setting password" : "Set password"}
+        </Button>
+      </form>
+
+      <AuthLinks>
+        <Button variant="text" disabled={timer > 0 || resending || verified} onClick={() => void resend()}>
+          {resending ? (
+            "Sending"
+          ) : timer > 0 ? (
+            <span>
+              Resend code in <span className="tabular">{countdown(timer)}</span>
+            </span>
+          ) : (
+            "Resend code"
+          )}
+        </Button>
+        <Button
+          variant="text"
+          disabled={verified}
+          onClick={() => {
+            setErrors({});
+            setStep("email");
           }}
         >
-          <AuthHeading
-            title="Check your inbox"
-            description={
-              <>
-                We sent a 6-digit code to <span className="text-mono font-medium text-[var(--fg-default)]">{normalizeEmail(email)}</span>.
-              </>
-            }
-          />
-
-          <fieldset>
-            <legend className="mb-1.5 text-xs font-semibold text-[var(--fg-muted)]">Verification code</legend>
-            <div className="flex justify-between gap-2">
-              {otp.map((digit, index) => (
-                <input
-                  key={index}
-                  ref={(node) => {
-                    inputsRef.current[index] = node;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete={index === 0 ? "one-time-code" : "off"}
-                  aria-label={`Digit ${index + 1}`}
-                  maxLength={CODE_LENGTH}
-                  value={digit}
-                  onChange={(e) => writeDigits(index, e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Backspace" && !otp[index]) inputsRef.current[index - 1]?.focus();
-                    if (e.key === "ArrowLeft") inputsRef.current[index - 1]?.focus();
-                    if (e.key === "ArrowRight") inputsRef.current[index + 1]?.focus();
-                  }}
-                  className={fieldClasses(false, "text-mono h-14 w-full min-w-0 px-0 text-center text-xl font-semibold")}
-                />
-              ))}
-            </div>
-          </fieldset>
-
-          <InlineAlert message={error} />
-
-          <Button type="submit" size="lg" block loading={loading} disabled={otpValue.length !== CODE_LENGTH}>
-            {loading ? "Verifying…" : "Verify code"}
-          </Button>
-
-          <p className="text-center text-[0.8125rem] text-[var(--fg-muted)]">
-            {timer > 0 ? (
-              <>
-                Didn&apos;t get it? You can resend in <span className="text-mono tabular">0:{timer.toString().padStart(2, "0")}</span>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="font-semibold text-[var(--accent)] hover:underline"
-                onClick={() =>
-                  void run(async () => {
-                    await sendOtp();
-                    setTimer(60);
-                  }, "Unable to resend the code.")
-                }
-              >
-                Resend the code
-              </button>
-            )}
-          </p>
-        </form>
-      ) : null}
-
-      {step === 3 ? (
-        <form
-          className="animate-slide-up space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              if (password.length < 6) throw new Error("Password must be at least 6 characters.");
-              if (password !== confirmPassword) throw new Error("The two passwords don't match.");
-              const { error: updateError } = await supabase.auth.updateUser({ password });
-              if (updateError) throw updateError;
-              setStep(4);
-            }, "Unable to update the password.");
-          }}
-        >
-          <AuthHeading title="Choose a new password" description="Pick something you don't use anywhere else." />
-          <PasswordField label="New password" name="new-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} hint="At least 6 characters." autoFocus />
-          <PasswordField label="Confirm new password" name="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={6} />
-          <InlineAlert message={error} />
-          <Button type="submit" size="lg" block loading={loading}>
-            {loading ? "Updating…" : "Update password"}
-          </Button>
-        </form>
-      ) : null}
-
-      <p className="mt-6 text-center text-[0.8125rem] text-[var(--fg-muted)]">
-        Remembered it?{" "}
-        <Link href="/login" className="font-semibold text-[var(--accent)] hover:underline">
-          Sign in
+          Change email
+        </Button>
+        <Link href="/login" className="text-link text-sm">
+          Back to sign in
         </Link>
-      </p>
-    </div>
+      </AuthLinks>
+
+      {isDemoMode ? <DemoLine>Demo mode: no email is sent, and any 6-digit code works.</DemoLine> : null}
+    </>
   );
 }
