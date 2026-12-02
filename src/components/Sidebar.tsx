@@ -3,85 +3,77 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CalendarPlus, FolderUp, ListPlus, MessageSquarePlus, Plus, Shield, UserPlus, type LucideIcon } from "lucide-react";
-import { isNavItemActive, navGroups, navItems, type NavItem } from "./navItems";
+import { CalendarPlus, FilePlus2, FolderUp, Plus, Shield, type LucideIcon } from "lucide-react";
+import { isNavItemActive, navItems, type NavItem } from "./navItems";
 import { requestNew } from "@/lib/intent";
 import { useAuth } from "@/providers/AuthProvider";
 import { useNavCounts } from "@/lib/navCounts";
 import { cn } from "@/lib/utils";
 
-const NEW_ACTIONS: Array<{ label: string; href: string; icon: LucideIcon }> = [
-  { label: "Upload notes", href: "/vault", icon: FolderUp },
-  { label: "Add a task", href: "/tasks", icon: ListPlus },
-  { label: "Add a class", href: "/schedule", icon: CalendarPlus },
-  { label: "New message", href: "/hub", icon: MessageSquarePlus },
-  { label: "Create a circle", href: "/groups", icon: UserPlus },
+const NEW_ACTIONS: Array<{ label: string; hint: string; href: string; icon: LucideIcon }> = [
+  { label: "Contribute a past paper", hint: "PDF or photo of the paper", href: "/papers", icon: FilePlus2 },
+  { label: "Upload notes", hint: "Notes, lab manuals, references", href: "/vault", icon: FolderUp },
+  { label: "Add a class", hint: "To the batch timetable", href: "/schedule", icon: CalendarPlus },
 ];
 
 /**
- * Google-style navigation. Expanded, it is a drawer of pill-shaped rows;
- * collapsed, it becomes a rail of icons with short labels underneath.
+ * Drive-style navigation: the New button, then one row per section. Collapsed, it becomes
+ * a rail of icons with short labels underneath.
  */
 export function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { profile } = useAuth();
   const counts = useNavCounts();
 
+  const adminItem: NavItem = { key: "dashboard", name: "Admin", short: "Admin", href: "/admin", icon: Shield, blurb: "", count: counts.waiting || undefined };
+
   return (
     <nav aria-label="Workspace" className={cn("flex h-full flex-col overflow-y-auto pb-4", collapsed ? "w-[var(--sidebar-compact)] items-center px-1" : "w-[var(--sidebar-width)] px-3")}>
       <NewButton collapsed={collapsed} onNavigate={onNavigate} />
 
-      {!collapsed ? <p className="mt-3 px-4 text-xs text-[var(--muted)]">IIT Madras Chemistry, Batch 2025</p> : null}
-
-      <div className={cn("mt-3 w-full", collapsed ? "space-y-1" : "")}>
-        {navGroups.map((group, index) => (
-          <ul key={group} aria-label={group} className={cn(collapsed ? "space-y-1" : "", !collapsed && index > 0 && "mt-3")}>
-            {navItems
-              .filter((item) => item.group === group)
-              .map((item) => (
-                <li key={item.key}>
-                  <NavRow
-                    item={item.key === "hub" && counts.unread ? { ...item, count: counts.unread } : item}
-                    active={isNavItemActive(pathname, item.href)}
-                    collapsed={collapsed}
-                    onNavigate={onNavigate}
-                  />
-                </li>
-              ))}
-          </ul>
+      <ul className={cn("mt-4 w-full", collapsed ? "space-y-1" : "space-y-0.5")}>
+        {navItems.map((item) => (
+          <li key={item.key}>
+            <NavRow item={item} active={isNavItemActive(pathname, item.href)} collapsed={collapsed} onNavigate={onNavigate} />
+          </li>
         ))}
+      </ul>
 
-        {profile?.role === "admin" ? (
-          <ul className={cn(collapsed ? "mt-1" : "mt-3")}>
+      {profile?.role === "admin" ? (
+        <>
+          {!collapsed ? <p className="mt-6 px-4 pb-1 text-xs font-medium text-[var(--muted)]">Manage</p> : <span className="my-2 h-px w-8 bg-[var(--border)]" />}
+          <ul className="w-full">
             <li>
-              <NavRow
-                item={{ key: "dashboard", name: "Admin", short: "Admin", href: "/admin", icon: Shield, color: "", group: "Workspace", blurb: "", count: counts.waiting || undefined }}
-                active={pathname.startsWith("/admin")}
-                collapsed={collapsed}
-                onNavigate={onNavigate}
-              />
+              <NavRow item={adminItem} active={pathname.startsWith("/admin")} collapsed={collapsed} onNavigate={onNavigate} />
             </li>
           </ul>
-        ) : null}
-      </div>
+        </>
+      ) : null}
+
+      {!collapsed ? (
+        <p className="mt-auto px-4 pt-6 text-xs leading-relaxed text-[var(--faint)]">
+          Department of Chemistry
+          <br />
+          IIT Madras
+        </p>
+      ) : null}
     </nav>
   );
 }
 
 function NavRow({ item, active, collapsed, onNavigate }: { item: NavItem; active: boolean; collapsed: boolean; onNavigate?: () => void }) {
   if (collapsed) {
-    // Rail: the active pill sits behind the icon, the label sits underneath
     return (
-      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="group flex min-h-11 w-16 flex-col items-center gap-0.5 py-1">
+      <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className="group flex min-h-11 w-16 flex-col items-center gap-1 py-1">
         <span
           className={cn(
-            "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-[var(--t-ui)]",
-            active ? "bg-[var(--active)] text-[var(--text)]" : "text-[var(--muted)] group-hover:bg-[var(--hover)] group-hover:text-[var(--text)]",
+            "flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-[var(--t-hover)]",
+            active ? "bg-[var(--active)] text-[var(--active-ink)]" : "text-[var(--muted)] group-hover:bg-[var(--hover)] group-hover:text-[var(--text)]",
           )}
         >
-          <item.icon size={18} strokeWidth={1.5} />
+          <item.icon size={19} strokeWidth={active ? 2.1 : 1.7} />
         </span>
-        <span className={cn("text-xs", active ? "font-medium text-[var(--text)]" : "text-[var(--muted)]")}>{item.short}</span>
+        <span className={cn("text-[11px] leading-none", active ? "font-semibold text-[var(--text)]" : "text-[var(--muted)]")}>{item.short}</span>
       </Link>
     );
   }
@@ -92,20 +84,18 @@ function NavRow({ item, active, collapsed, onNavigate }: { item: NavItem; active
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-11 items-center gap-3 rounded-full border-y-4 border-transparent bg-clip-padding px-3 text-sm transition-colors duration-[var(--t-ui)]",
-        active
-          ? "bg-[var(--active)] font-medium text-[var(--text)]"
-          : "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
+        "pressable flex h-10 items-center gap-3.5 rounded-full px-4 text-sm",
+        active ? "bg-[var(--active)] font-semibold text-[var(--active-ink)]" : "text-[var(--text)] hover:bg-[var(--hover)]",
       )}
     >
-      <item.icon size={16} strokeWidth={1.5} className="shrink-0" />
+      <item.icon size={19} strokeWidth={active ? 2.1 : 1.7} className={cn("shrink-0", !active && "text-[var(--muted)]")} />
       <span className="min-w-0 flex-1 truncate">{item.name}</span>
-      {item.count ? <span className="tabular text-xs text-[var(--muted)]">{item.count}</span> : null}
+      {item.count ? <span className="pill accent tabular">{item.count}</span> : null}
     </Link>
   );
 }
 
-/** Drive-style "New" button: one place to start anything. */
+/** Drive-style "New" button: one place to start a contribution. */
 function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -134,19 +124,16 @@ function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?:
         aria-expanded={open}
         aria-label="New"
         className={cn(
-          "flex items-center gap-3 rounded-full bg-[var(--ground)] font-medium text-[var(--text)] shadow-[inset_0_0_0_1px_var(--control)] transition-[background-color,box-shadow,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] hover:bg-[var(--hover)] hover:shadow-[inset_0_0_0_1px_var(--control-strong)] active:scale-[0.985]",
-          collapsed ? "h-14 w-14 justify-center" : "h-14 pl-5 pr-7 text-sm",
+          "pressable flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--ground)] font-semibold text-[var(--text)] shadow-[var(--elev-md)] hover:bg-[var(--panel-hover)]",
+          collapsed ? "h-14 w-14 justify-center" : "h-14 pl-4 pr-6 text-sm",
         )}
       >
-        <Plus size={20} strokeWidth={1.75} />
+        <Plus size={22} strokeWidth={2} className="text-[var(--accent)]" />
         {!collapsed && "New"}
       </button>
 
       {open ? (
-        <div
-          role="menu"
-          className="absolute left-0 top-full z-50 mt-2 w-60 origin-top-left animate-scale-in rounded-[var(--radius-lg)] bg-[var(--overlay)] py-2 shadow-[var(--elev-lg)]"
-        >
+        <div role="menu" className="absolute left-0 top-full z-50 mt-2 w-72 origin-top-left animate-scale-in rounded-[var(--radius-lg)] bg-[var(--overlay)] py-2 shadow-[var(--elev-lg)]">
           {NEW_ACTIONS.map((action) => (
             <button
               key={action.href}
@@ -157,10 +144,13 @@ function NewButton({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?:
                 onNavigate?.();
                 requestNew(action.href, router.push);
               }}
-              className="flex min-h-11 w-full items-center gap-3 px-5 text-left text-sm text-[var(--text)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]"
+              className="flex min-h-12 w-full items-center gap-3.5 px-4 py-2 text-left transition-colors duration-[var(--t-hover)] hover:bg-[var(--hover)]"
             >
-              <action.icon size={16} strokeWidth={1.5} className="text-[var(--muted)]" />
-              {action.label}
+              <action.icon size={19} strokeWidth={1.7} className="shrink-0 text-[var(--muted)]" />
+              <span className="min-w-0">
+                <span className="block text-sm text-[var(--text)]">{action.label}</span>
+                <span className="block text-xs text-[var(--muted)]">{action.hint}</span>
+              </span>
             </button>
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Info, Lock, type LucideIcon } from "lucide-react";
+import { AlertCircle, Lock, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Whole-view loading: a quiet line where the content will be. */
@@ -16,7 +16,15 @@ export function LoadingCard({ title = "Loading workspace" }: { title?: string })
  * shifts when the data lands. It pulses gently while loading; no shimmer.
  */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn("animate-skeleton rounded-[var(--radius-bar)] bg-[var(--rule)] motion-reduce:animate-none", className)} />;
+  // A <span>, so a placeholder is valid anywhere text is, including inside a <p>. It lays out
+  // as a block unless the caller asks for inline-block.
+  const inline = /(^|\s)inline-(block|flex)(\s|$)/.test(className ?? "");
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("animate-skeleton rounded-[var(--radius-bar)] bg-[var(--rule)] motion-reduce:animate-none", !inline && "block", className)}
+    />
+  );
 }
 
 /**
@@ -74,28 +82,6 @@ export function ErrorBlock({
           Retry
         </button>
       ) : null}
-    </div>
-  );
-}
-
-const alertIcon = { error: AlertCircle, success: CheckCircle2, info: Info } as const;
-
-export function InlineAlert({ tone = "error", message, className }: { tone?: "error" | "success" | "info"; message?: React.ReactNode; className?: string }) {
-  if (!message) return null;
-  const Icon = alertIcon[tone];
-  return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      className={cn(
-        "flex items-start gap-2.5 rounded-[var(--radius-inner)] px-3.5 py-2.5 text-sm",
-        tone === "error" && "bg-[var(--pill-negative-bg)] text-[var(--pill-negative-ink)]",
-        tone === "success" && "bg-[var(--pill-positive-bg)] text-[var(--pill-positive-ink)]",
-        tone === "info" && "bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]",
-        className,
-      )}
-    >
-      <Icon size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1">{message}</div>
     </div>
   );
 }

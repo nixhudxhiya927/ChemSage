@@ -2,38 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isNavItemActive, navItems, type ModuleKey } from "./navItems";
+import { isNavItemActive, navItems } from "./navItems";
 import { cn } from "@/lib/utils";
 
-/** The modules students open most on a phone. The rest live in the menu drawer. */
-const PRIMARY: ModuleKey[] = ["dashboard", "vault", "schedule", "tasks", "hub"];
-
-/** Material-style bottom navigation: the active icon sits in a pill. */
+/** iOS-style bottom tab bar: every section, the active one in the accent. */
 export function MobileTabBar() {
   const pathname = usePathname();
-  const items = PRIMARY.map((key) => navItems.find((item) => item.key === key)!);
 
   return (
-    <nav aria-label="Primary" className="z-40 shrink-0 bg-[var(--bg-canvas)] pb-safe md:hidden">
+    <nav aria-label="Primary" className="z-40 shrink-0 border-t border-[var(--border)] bg-[color-mix(in_srgb,var(--ground)_88%,transparent)] pb-safe backdrop-blur-xl md:hidden">
       <div className="grid h-[var(--tabbar-h)] grid-cols-5">
-        {items.map((item) => {
+        {navItems.map((item) => {
           const active = isNavItemActive(pathname, item.href);
           return (
             <Link
               key={item.key}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className="flex flex-col items-center justify-center gap-1"
+              className={cn("pressable flex flex-col items-center justify-center gap-1", active ? "text-[var(--accent)]" : "text-[var(--muted)]")}
             >
-              <span
-                className={cn(
-                  "flex h-8 w-16 items-center justify-center rounded-full transition-colors",
-                  active ? "bg-[var(--nav-active)] text-[var(--fg-default)]" : "text-[var(--fg-muted)]",
-                )}
-              >
-                <item.icon size={21} strokeWidth={active ? 2.3 : 1.7} />
-              </span>
-              <span className={cn("text-xs", active ? "font-semibold text-[var(--fg-default)]" : "text-[var(--fg-muted)]")}>{item.short}</span>
+              <item.icon size={22} strokeWidth={active ? 2.2 : 1.7} />
+              <span className={cn("text-[11px] leading-none", active && "font-semibold")}>{item.short}</span>
             </Link>
           );
         })}

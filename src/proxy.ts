@@ -48,7 +48,6 @@ export async function proxy(request: NextRequest) {
   // Helper to copy cookies so we don't lose session state (like cleared invalid refresh tokens)
   const applyCookies = (response: NextResponse) => {
     supabaseResponse.cookies.getAll().forEach((cookie) => {
-      // @ts-ignore - passing options down
       response.cookies.set(cookie.name, cookie.value, {
         domain: cookie.domain,
         path: cookie.path,

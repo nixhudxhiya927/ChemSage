@@ -43,3 +43,11 @@ next-env.d.ts
 
 # Supabase CLI local state (project refs, pooler URL)
 supabase/.temp/
+
+supabase/backups/
+
+# Local AI assistant tooling
+.agents/
+.claude/
+.taste/
+skills-lock.json

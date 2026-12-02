@@ -73,7 +73,7 @@ export default function MediaTab({ profile, onSaved }: { profile: Profile; onSav
         title="Profile photo"
         profile={profile}
         onSaved={onSaved}
-        summary={profile.avatar_url ? "Your photo shows on your profile, in chats and circles." : "No photo; your initials show instead."}
+        summary={profile.avatar_url ? "Your photo shows on your profile, in People and beside your uploads." : "No photo; your initials show instead."}
       />
       <ImageSection
         kind="banner"

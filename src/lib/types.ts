@@ -31,87 +31,88 @@ export interface Profile {
   batch_year: number;
   status: ProfileStatus;
   role: ProfileRole;
+  email?: string | null;
   created_at?: string;
-  avatar_url?: string;
-  banner_url?: string;
-  bio?: string;
+  updated_at?: string;
+  avatar_url?: string | null;
+  banner_url?: string | null;
+  bio?: string | null;
   academic_interests?: string[];
   preferred_subjects?: string[];
-  last_active?: string;
-  reputation_score?: number;
+  last_active?: string | null;
 }
 
-export interface MessageRow {
-  id: string;
-  room_id: string;
-  sender_id: string;
-  content: string;
-  is_anon: boolean;
-  is_pinned?: boolean;
-  is_edited?: boolean;
-  created_at: string;
+/** A phone number, visible to other members only when `phone_visible` is on. */
+export interface ProfileContact {
+  user_id: string;
+  phone: string | null;
+  phone_visible: boolean;
+  updated_at?: string;
 }
 
-export interface Room {
-  id: string;
+/** The course catalogue both libraries file under. */
+export interface Course {
+  code: string;
   name: string;
-  description: string | null;
-  location?: string | null;
-  contact_info?: string | null;
-  invited_people?: string | null;
-  created_by: string;
-  is_public: boolean;
+  semester: number | null;
+  created_by?: string | null;
   created_at?: string;
 }
 
-export interface RoomMember {
-  room_id: string;
-  user_id: string;
-  joined_at?: string;
-  last_read_at?: string;
-  is_favorite?: boolean;
-}
+export const NOTE_CATEGORIES = ["Notes", "Lab Reports", "Assignments", "References", "Books", "Faculty Material"] as const;
+export type NoteCategory = (typeof NOTE_CATEGORIES)[number];
 
+export const EXAM_TYPES = ["End Sem", "Mid Sem", "Quiz", "Lab Exam", "Other"] as const;
+export type ExamType = (typeof EXAM_TYPES)[number];
+
+/** A file in the Resource Vault (table: resources). */
 export interface ResourceItem {
   id: string;
   title: string;
-  category: "Notes" | "Lab Reports" | "Assignments" | "References" | "Books" | "Faculty Material";
+  category: NoteCategory;
+  description?: string | null;
+  course_code?: string | null;
+  semester?: number | null;
+  faculty?: string | null;
+  tags: string[];
   file_url: string;
-  file_type: string;
+  file_type?: string | null;
   file_size?: number | null;
   uploaded_by: string;
+  download_count: number;
   created_at: string;
-  room_id?: string | null;
-  tags?: string[];
-  download_count?: number;
   updated_at?: string;
-  version?: string;
-  status?: "active" | "deleted";
-  folder_id?: string | null;
-  subject?: string;
-  semester?: string;
-  course_code?: string;
-  description?: string;
-  author?: Pick<Profile, "id" | "name">;
+  uploader?: Pick<Profile, "id" | "name" | "roll_no"> | null;
 }
 
+/** A past paper (table: exam_papers). */
 export interface ExamPaper {
   id: string;
-  subject: string;
-  exam_type: "End Sem" | "Mid Sem" | "Quiz" | "Lab Exam";
+  title: string;
+  exam_type: ExamType;
   year: number;
-  semester: string;
+  semester?: number | null;
+  course_code?: string | null;
+  faculty?: string | null;
   file_url: string;
+  file_type?: string | null;
   file_size?: number | null;
   uploaded_by: string;
+  download_count: number;
   created_at: string;
-  download_count?: number;
   updated_at?: string;
-  version?: string;
-  status?: "active" | "deleted";
-  course_code?: string;
-  faculty?: string;
-  folder_id?: string | null;
+  uploader?: Pick<Profile, "id" | "name" | "roll_no"> | null;
+}
+
+/** One person's latest download of one file. */
+export interface DownloadRecord {
+  id: number;
+  user_id: string;
+  paper_id: string | null;
+  resource_id: string | null;
+  downloaded_at: string;
+  paper?: Pick<ExamPaper, "id" | "title" | "exam_type" | "year" | "course_code" | "file_url" | "file_type"> | null;
+  resource?: Pick<ResourceItem, "id" | "title" | "category" | "course_code" | "file_url" | "file_type"> | null;
 }
 
 export interface ScheduleEntry {
@@ -127,74 +128,43 @@ export interface ScheduleEntry {
   created_at?: string;
 }
 
-export interface ChatMessage extends MessageRow {
-  sender?: Pick<Profile, "id" | "name" | "roll_no" | "programme" | "batch_year" | "avatar_url">;
-}
-
-// ─── Knowledge Management Types ──────────────────────────────────────────
-
-export interface Folder {
-  id: string;
-  name: string;
-  parent_id: string | null;
-  created_by: string;
-  created_at: string;
-  type: "general" | "past_papers";
-  semester?: string;
-  subject?: string;
-}
-
-export interface ResourceVersion {
-  id: string;
-  resource_id?: string;
-  paper_id?: string;
-  version: string;
-  file_url: string;
-  file_size?: number;
-  changed_by: string;
-  change_note?: string;
-  created_at: string;
-  author?: Pick<Profile, "id" | "name">;
-}
-
-export interface Comment {
-  id: string;
-  resource_id?: string;
-  paper_id?: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-  user?: Pick<Profile, "id" | "name" | "roll_no">;
-}
-
-export interface StarRecord {
-  id: string;
-  user_id: string;
-  resource_id?: string;
-  paper_id?: string;
-  room_id?: string;
-  created_at: string;
-}
-
 export interface AdminAuditLog {
   id: string;
   admin_id: string;
   action_type: string;
   target_id?: string;
   target_type: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   details?: any;
   created_at: string;
   admin?: Pick<Profile, "id" | "name" | "roll_no">;
 }
 
-export type NotificationCategory = "Resources" | "Past Papers" | "Study Circles" | "Tasks" | "Messages" | "Admin" | "System";
+export interface AdminStats {
+  users_active: number;
+  users_pending: number;
+  users_banned: number;
+  papers: number;
+  notes: number;
+  courses: number;
+  storage_bytes: number;
+  database_bytes: number;
+  downloads_7d: number;
+  downloads_30d: number;
+  uploads_by_week: Array<{ week: string; papers: number; notes: number }>;
+  top_contributors: Array<{ id: string; name: string; roll_no: string; uploads: number }>;
+}
 
+export type NotificationCategory = "Resources" | "Past Papers" | "Admin" | "System";
+
+/** A row of the notifications table. The column is `read`. */
 export interface AppNotification {
   id: string;
   user_id: string;
   type: NotificationCategory | string;
+  title?: string | null;
   message: string;
-  is_read: boolean;
+  read: boolean;
   created_at: string;
-  link?: string;
+  link?: string | null;
 }

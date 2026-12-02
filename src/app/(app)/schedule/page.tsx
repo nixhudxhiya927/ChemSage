@@ -14,7 +14,7 @@ import { createClientComponentClient } from "@/lib/supabase";
 import type { ScheduleEntry } from "@/lib/types";
 import { clockTime, cn, formatTime, minutesOf, shortDate } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
-import { ActionMenu } from "../tasks/ActionMenu";
+import { ActionMenu } from "./ActionMenu";
 import { ClassDialog, type ClassForm } from "./ClassDialog";
 import { DAYS, buildCalendar, dayOf, hhmm, inputTime, isDay, minutesNow, plannerFinding, toBond, weekTotals, type DayName } from "./model";
 

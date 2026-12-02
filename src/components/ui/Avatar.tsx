@@ -1,11 +1,5 @@
 import { cn } from "@/lib/utils";
 
-/** Kept for older call sites: people no longer carry a colour, so every seed maps to ink. */
-export function pigmentFor(seed: string) {
-  void seed;
-  return "var(--pill-neutral-ink)";
-}
-
 export function initialsOf(name?: string | null) {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "?";

@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/ui/Modal";
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
 import { cn, timeAgo } from "@/lib/utils";
-import { int, plural, type ApproveFn, type LogAction, type RejectFn, type Source } from "./adminData";
+import { int, plural, type ApproveFn, type RejectFn, type Source } from "./adminData";
 import { BlockHead, RowMenu, RulesSkeleton, SearchField, SourceError, type MenuItem } from "./shared";
 
 interface UsersProps {
@@ -22,11 +22,12 @@ interface UsersProps {
   leaving: ReadonlySet<string>;
   onApprove: ApproveFn;
   onReject: RejectFn;
-  logAdminAction: LogAction;
+  /** Bans and role changes are logged by a database trigger; this reloads the audit log */
+  onChanged: () => void;
 }
 
 type StatusFilter = "all" | "active" | "pending" | "banned";
-type SortKey = "name" | "reputation" | "active";
+type SortKey = "name" | "roll" | "joined" | "active";
 
 const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "Every status" },
@@ -37,16 +38,17 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 
 const SORT_OPTIONS: Array<{ value: SortKey; label: string }> = [
   { value: "name", label: "Name" },
-  { value: "reputation", label: "Reputation" },
+  { value: "roll", label: "Roll number" },
+  { value: "joined", label: "Newest first" },
   { value: "active", label: "Last active" },
 ];
 
 /**
- * Users: who has access? One row per account with a single status mark, reputation as a
- * right-aligned figure, and a row menu holding the actions the admin API supports today
- * (approve, reject, make or remove admin, ban and unban).
+ * Users: who has access? One row per account with its email, a single status mark, and a row
+ * menu holding the actions the admin API supports (approve, reject, make or remove admin, ban
+ * and unban).
  */
-export default function UsersSection({ profiles, me, leaving, onApprove, onReject, logAdminAction }: UsersProps) {
+export default function UsersSection({ profiles, me, leaving, onApprove, onReject, onChanged }: UsersProps) {
   const [search, setSearch] = useState("");
   const [programme, setProgramme] = useState("all");
   const [status, setStatus] = useState<StatusFilter>("all");
@@ -62,10 +64,15 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
       if (programme !== "all" && person.programme !== programme) return false;
       if (status !== "all" && person.status !== status) return false;
       if (!query) return true;
-      return person.name.toLowerCase().includes(query) || (person.roll_no || "").toLowerCase().includes(query);
+      return (
+        person.name.toLowerCase().includes(query) ||
+        (person.roll_no || "").toLowerCase().includes(query) ||
+        (person.email || "").toLowerCase().includes(query)
+      );
     });
     return list.sort((a, b) => {
-      if (sort === "reputation") return (b.reputation_score ?? -1) - (a.reputation_score ?? -1) || a.name.localeCompare(b.name);
+      if (sort === "roll") return (a.roll_no || "").localeCompare(b.roll_no || "", undefined, { numeric: true });
+      if (sort === "joined") return new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime() || a.name.localeCompare(b.name);
       if (sort === "active") return new Date(b.last_active ?? 0).getTime() - new Date(a.last_active ?? 0).getTime() || a.name.localeCompare(b.name);
       return a.name.localeCompare(b.name);
     });
@@ -84,8 +91,8 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
       return false;
     }
     setProfiles((current) => current.map((candidate) => (candidate.id === person.id ? { ...candidate, status: next } : candidate)));
-    toast(`${next === "banned" ? "Banned" : "Unbanned"} ${person.name}.`);
-    await logAdminAction(next === "banned" ? "ban_user" : "unban_user", "user", person.id, { target_name: person.name, target_roll_no: person.roll_no });
+    toast.success(`${next === "banned" ? "Banned" : "Unbanned"} ${person.name}.`);
+    onChanged();
     return true;
   };
 
@@ -99,8 +106,8 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
       return;
     }
     setProfiles((current) => current.map((candidate) => (candidate.id === person.id ? { ...candidate, role: next } : candidate)));
-    toast(next === "admin" ? `Made ${person.name} an admin.` : `Removed ${person.name} as admin.`);
-    await logAdminAction(next === "admin" ? "make_admin" : "revoke_admin", "user", person.id, { target_name: person.name, target_roll_no: person.roll_no });
+    toast.success(next === "admin" ? `Made ${person.name} an admin.` : `Removed ${person.name} as admin.`);
+    onChanged();
   };
 
   const confirmBan = async () => {
@@ -146,7 +153,7 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
           value={search}
           onChange={setSearch}
           label="Search users"
-          placeholder="Name or roll number"
+          placeholder="Name, roll number or email"
           className="col-span-2 @min-[640px]:w-72 @min-[640px]:flex-none"
         />
         <Select value={programme} onChange={(event) => setProgramme(event.target.value)} aria-label="Programme" wrapperClassName="@min-[640px]:w-40">
@@ -213,8 +220,8 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
                     Role
                   </th>
                   <th scope="col">Status</th>
-                  <th scope="col" className="n">
-                    Reputation
+                  <th scope="col" className="hidden @min-[1000px]:table-cell">
+                    Email
                   </th>
                   <th scope="col" className="n">
                     Last active
@@ -247,7 +254,15 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
                       <td>
                         <StatusMark status={person.status} />
                       </td>
-                      <td className="n tabular text-[var(--text)]">{person.reputation_score != null ? int(person.reputation_score) : <Missing label="No reputation yet" />}</td>
+                      <td className="hidden max-w-[16rem] truncate text-[var(--muted)] @min-[1000px]:table-cell">
+                        {person.email ? (
+                          <a href={`mailto:${person.email}`} className="hover:text-[var(--accent-ink)] hover:underline">
+                            {person.email}
+                          </a>
+                        ) : (
+                          <Missing label="No email" />
+                        )}
+                      </td>
                       <td className="n whitespace-nowrap text-[var(--muted)]">
                         {person.last_active ? <time dateTime={person.last_active}>{timeAgo(person.last_active)}</time> : <Missing label="Never" />}
                       </td>
@@ -261,7 +276,7 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
             </table>
           </div>
 
-          {/* Phone: identity and reputation on line 1, the rest on line 2 */}
+          {/* Phone: identity on line 1, the rest on line 2 */}
           <ul className="border-t border-[var(--border)] @min-[640px]:hidden" aria-label="Users">
             {rows.map((person) => {
               const busy = busyId === person.id || leaving.has(person.id);
@@ -269,12 +284,7 @@ export default function UsersSection({ profiles, me, leaving, onApprove, onRejec
                 <li key={person.id} className={cn("flex items-center gap-3 border-b border-[var(--rule)] py-2.5", busy && "opacity-50")}>
                   <Avatar name={person.name} src={person.avatar_url} size={32} />
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className="truncate font-medium text-[var(--text)]">{person.name}</span>
-                      <span className="shrink-0 tabular text-[var(--text)]">
-                        {person.reputation_score != null ? int(person.reputation_score) : <Missing label="No reputation yet" />}
-                      </span>
-                    </p>
+                    <p className="truncate text-sm font-medium text-[var(--text)]">{person.name}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)]">
                       <span className="tabular">
                         {[person.roll_no, person.role === "admin" ? "Admin" : "", person.last_active ? timeAgo(person.last_active) : ""].filter(Boolean).join(", ")}

@@ -2,27 +2,28 @@
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { supabase } from "@/lib/supabase";
-import type { AdminAuditLog, ExamPaper, Folder, MessageRow, Profile, RegisteredRollNo, ResourceItem, Room, StarRecord } from "@/lib/types";
+import type { AdminAuditLog, AdminStats, Course, Profile, RegisteredRollNo } from "@/lib/types";
 import { clockTime, shortDate, weekdayName } from "@/lib/utils";
 
 /* ═══ Tabs ════════════════════════════════════════════════════════════════════
  * Each admin area is its own view through ?tab=. Overview is the bare /admin.
  */
 
-export type AdminTab = "overview" | "users" | "approvals" | "moderation" | "folders" | "analytics" | "system" | "audit";
+export type AdminTab = "overview" | "approvals" | "users" | "content" | "courses" | "system" | "audit";
 
 export const ADMIN_TABS: Array<{ value: AdminTab; label: string }> = [
   { value: "overview", label: "Overview" },
-  { value: "users", label: "Users" },
   { value: "approvals", label: "Approvals" },
-  { value: "moderation", label: "Moderation" },
-  { value: "folders", label: "Folders" },
-  { value: "analytics", label: "Analytics" },
+  { value: "users", label: "Users" },
+  { value: "content", label: "Content" },
+  { value: "courses", label: "Courses" },
   { value: "system", label: "System" },
   { value: "audit", label: "Audit log" },
 ];
 
 export function parseTab(value: string | null): AdminTab {
+  // Older links: the moderation tab is now Content
+  if (value === "moderation") return "content";
   return ADMIN_TABS.some((tab) => tab.value === value) ? (value as AdminTab) : "overview";
 }
 
@@ -99,23 +100,10 @@ export function lastUpdated(source: { updatedAt: Date | null }) {
 
 type Answer = { data: unknown; error: { message: string } | null };
 
-async function rowsOf<T>(query: PromiseLike<Answer>): Promise<T[]> {
+export async function rowsOf<T>(query: PromiseLike<Answer>): Promise<T[]> {
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as T[]) : [];
-}
-
-/** A circle or channel row with its member count (`room_members(count)`). */
-export type RoomRow = Room & { room_members?: Array<{ count: number }> | null };
-
-export interface AdminStats {
-  active_students: number;
-  active_users: number;
-  pending_users: number;
-  total_resources: number;
-  total_papers: number;
-  total_rooms: number;
-  total_storage_bytes: number;
 }
 
 export const loadStats = async (): Promise<AdminStats | null> => {
@@ -123,23 +111,25 @@ export const loadStats = async (): Promise<AdminStats | null> => {
   if (error) throw new Error(error.message);
   return (data as AdminStats | null) ?? null;
 };
-export const loadProfiles = () => rowsOf<Profile>(supabase.from("profiles").select("*").limit(1000));
-export const loadResources = () =>
-  rowsOf<ResourceItem>(supabase.from("resources").select("*").order("created_at", { ascending: false }).limit(1000));
-export const loadPapers = () =>
-  rowsOf<ExamPaper>(supabase.from("exam_papers").select("*").order("created_at", { ascending: false }).limit(1000));
-export const loadFolders = () => rowsOf<Folder>(supabase.from("folders").select("*").order("name").limit(500));
-export const loadRooms = () => rowsOf<RoomRow>(supabase.from("rooms").select("*, room_members(count)").limit(500));
-export const loadStars = () => rowsOf<StarRecord>(supabase.from("stars").select("*").limit(1000));
-/** The latest messages, newest first; direct chats are dropped on the page, never shown. */
-export const loadMessages = () =>
-  rowsOf<MessageRow>(supabase.from("messages").select("*").order("created_at", { ascending: false }).limit(200));
+export const loadProfiles = () => rowsOf<Profile>(supabase.from("profiles").select("*").order("name").limit(5000));
 /** The department list: the roll numbers that may hold an account. */
 export const loadRegistry = () => rowsOf<RegisteredRollNo>(supabase.from("registered_rollnos").select("*").limit(5000));
 export const loadAudit = () =>
   rowsOf<AdminAuditLog>(
-    supabase.from("admin_audit_logs").select("*, admin:admin_id(id, name, roll_no)").order("created_at", { ascending: false }).limit(200),
+    supabase.from("admin_audit_logs").select("*, admin:admin_id(id, name, roll_no)").order("created_at", { ascending: false }).limit(300),
   );
+
+/** A course with how many papers and notes file under it. */
+export type CourseRow = Course & { exam_papers?: Array<{ count: number }> | null; resources?: Array<{ count: number }> | null };
+
+export const loadCourses = () =>
+  rowsOf<CourseRow>(supabase.from("courses").select("*, exam_papers(count), resources(count)").order("code").limit(2000));
+
+export function usage(course: CourseRow) {
+  const papers = Number(course.exam_papers?.[0]?.count ?? 0);
+  const notes = Number(course.resources?.[0]?.count ?? 0);
+  return { papers, notes, total: papers + notes };
+}
 
 /* ═══ Shared shapes ═══════════════════════════════════════════════════════════ */
 
@@ -150,7 +140,7 @@ export type RejectFn = (person: Profile) => void;
 
 /* ═══ Words and figures ═══════════════════════════════════════════════════════ */
 
-const integer = new Intl.NumberFormat("en", { maximumFractionDigits: 0 });
+const integer = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
 
 /** "1,779" */
 export function int(value: number) {
@@ -164,16 +154,18 @@ export function plural(count: number, one: string, many = `${one}s`) {
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
-/** Workspace storage, the same limit the Vault draws. */
-export const STORAGE_LIMIT = 10 * GB;
-export const STORAGE_LIMIT_LABEL = "10 GB";
+/** Supabase free plan: 1 GB of file storage and a 500 MB database. */
+export const STORAGE_LIMIT = 1 * GB;
+export const STORAGE_LIMIT_LABEL = "1 GB";
+export const DATABASE_LIMIT = 500 * MB;
+export const DATABASE_LIMIT_LABEL = "500 MB";
 
 /** "25.7 MB", "640 KB", "1.2 GB"; a real zero prints "0 MB". */
 export function sizeText(bytes?: number | null) {
   const value = Number(bytes) || 0;
   if (value <= 0) return "0 MB";
-  if (value >= GB) return `${(value / GB).toFixed(1)} GB`;
-  if (value < MB) return `${Math.round(value / 1024)} KB`;
+  if (value >= GB) return `${(value / GB).toFixed(2)} GB`;
+  if (value < MB) return `${Math.max(1, Math.round(value / 1024))} KB`;
   return `${(value / MB).toFixed(1)} MB`;
 }
 
@@ -211,39 +203,16 @@ export function cohort(person: Pick<Profile, "programme" | "batch_year">) {
   return [person.programme, person.batch_year].filter(Boolean).join(" ");
 }
 
-/** Direct chats are rooms too ("DM_<id>"); they are never circles and never moderated here. */
-export function isDirectRoom(room: Pick<Room, "id" | "name">) {
-  return room.name.startsWith("DM_");
-}
-
-/** Public study circles: not the Global Hub, not a direct chat. */
-export function circlesOf(rooms: RoomRow[]) {
-  return rooms.filter((room) => room.is_public && room.id !== "global" && !isDirectRoom(room));
-}
-
-export function memberCount(room: RoomRow) {
-  return Number(room.room_members?.[0]?.count ?? 0);
-}
-
-/** "General" or "Past papers", for a folder's type column. */
-export function folderTypeLabel(type?: string | null) {
-  return type === "past_papers" ? "Past papers" : "General";
-}
-
-/** "Organic Chemistry" becomes "Organic" for a chart label; other subjects stay as they are. */
-export function subjectShort(subject?: string | null) {
-  const value = (subject || "").trim();
-  if (!value) return "Other";
-  return value.replace(/\s+Chemistry$/i, "") || value;
-}
-
 /* ═══ Audit sentences ═════════════════════════════════════════════════════════
- * Older rows used words ("Ban User"), newer ones snake case ("approve_user"); both read
- * as the same sentence and the same filter option.
+ * Rows come from two places: this panel (approve_user, create_course, ...) and database
+ * triggers (ban_user, grant_admin, hard_delete, the repair RPC). Both read as one sentence.
  */
 
 export function actionKey(type?: string | null) {
-  return (type || "").trim().toLowerCase().replace(/\s+/g, "_");
+  const key = (type || "").trim().toLowerCase().replace(/\s+/g, "_");
+  if (key.startsWith("user_repair")) return "repair_user";
+  if (key === "grant_admin") return "make_admin";
+  return key;
 }
 
 export const ACTION_LABEL: Record<string, string> = {
@@ -253,14 +222,13 @@ export const ACTION_LABEL: Record<string, string> = {
   unban_user: "Unbanned",
   make_admin: "Made admin",
   revoke_admin: "Removed as admin",
-  create_folder: "Created a folder",
-  rename_folder: "Renamed a folder",
-  delete_folder: "Deleted a folder",
   import_roll_numbers: "Imported roll numbers",
-  delete_message: "Deleted a message",
-  trash_content: "Moved to the trash",
-  restore_content: "Restored",
-  delete_content: "Deleted for good",
+  hard_delete: "Removed an upload",
+  delete_content: "Removed an upload",
+  edit_content: "Edited an upload",
+  create_course: "Added a course",
+  update_course: "Edited a course",
+  delete_course: "Removed a course",
   repair_user: "Repaired a profile",
 };
 
@@ -275,6 +243,8 @@ function text(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : "";
 }
 
+const TABLE_NOUN: Record<string, string> = { exam_papers: "past paper", resources: "Vault file" };
+
 /**
  * One audit row as a sentence: the actor, then what they did to what.
  * "Aravind Krishnan" + "approved Rohan Deshpande (CY25B034)"
@@ -286,7 +256,8 @@ export function describeAudit(log: AdminAuditLog, people: Map<string, Profile>) 
   const who = text(details.target_name) || text(details.name) || person?.name || "an account";
   const roll = text(details.target_roll_no) || text(details.roll_no) || person?.roll_no || "";
   const whoFull = roll ? `${who} (${roll})` : who;
-  const title = text(details.title) || text(details.name) || "a file";
+  const title = text(details.title) || "an upload";
+  const noun = TABLE_NOUN[log.target_type] ?? "";
 
   let action: string;
   switch (actionKey(log.action_type)) {
@@ -308,39 +279,32 @@ export function describeAudit(log: AdminAuditLog, people: Map<string, Profile>) 
     case "revoke_admin":
       action = `removed ${who} as admin`;
       break;
-    case "create_folder":
-      action = `created the folder ${text(details.name) || "with no name"}`;
-      break;
-    case "rename_folder":
-      action = text(details.previous)
-        ? `renamed the folder ${text(details.previous)} to ${text(details.name)}`
-        : `renamed a folder to ${text(details.name) || "a new name"}`;
-      break;
-    case "delete_folder":
-      action = `deleted the folder ${text(details.name) || "with no name"}`;
-      break;
     case "import_roll_numbers": {
       const count = Number(details.count) || 0;
       action = `added ${plural(count, "roll number")} to the department list`;
       break;
     }
-    case "delete_message": {
-      const sender = text(details.sender);
-      const room = text(details.room);
-      action = `deleted a message${sender ? ` from ${sender}` : ""}${room ? ` in ${room}` : ""}`;
-      break;
-    }
-    case "trash_content":
-      action = `moved ${title} to the trash`;
-      break;
-    case "restore_content":
-      action = `restored ${title}`;
-      break;
+    case "hard_delete":
     case "delete_content":
-      action = `deleted ${title} for good`;
+      action = `removed the ${noun || "upload"} “${title}”`;
+      break;
+    case "edit_content":
+      action = `edited the ${noun || "upload"} “${title}”`;
+      break;
+    case "create_course":
+      action = `added the course ${text(details.code)}${text(details.name) ? ` ${text(details.name)}` : ""}`;
+      break;
+    case "update_course":
+      action =
+        text(details.previous) && text(details.previous) !== text(details.code)
+          ? `renamed the course ${text(details.previous)} to ${text(details.code)}`
+          : `edited the course ${text(details.code)}`;
+      break;
+    case "delete_course":
+      action = `removed the course ${text(details.code)}`;
       break;
     case "repair_user":
-      action = `repaired the profile for ${text(details.email) || text(details.name) || "an account"}`;
+      action = `repaired the profile for ${text(details.email) || text(details.roll_no) || text(details.name) || "an account"}`;
       break;
     default: {
       const words = actionKey(log.action_type).replace(/_/g, " ").trim() || "changed";

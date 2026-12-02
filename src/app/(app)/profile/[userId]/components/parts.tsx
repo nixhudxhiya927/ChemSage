@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import Link from "next/link";
 import { Eye, EyeOff, X, type LucideIcon } from "lucide-react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
@@ -200,52 +199,6 @@ export function TagEditor({
       ) : (
         <p className="mt-2 text-sm text-[var(--muted)]">None yet.</p>
       )}
-    </div>
-  );
-}
-
-/**
- * A row card that opens something and carries one action of its own (a 44px icon button),
- * so the link and the button sit side by side instead of one inside the other.
- */
-export function ActionRow({
-  href,
-  leading,
-  title,
-  meta,
-  trailing,
-  action,
-  muted,
-}: {
-  href?: string;
-  leading?: React.ReactNode;
-  title: React.ReactNode;
-  meta?: React.ReactNode;
-  trailing?: React.ReactNode;
-  action?: React.ReactNode;
-  muted?: boolean;
-}) {
-  const body = (
-    <>
-      {leading}
-      <span className="min-w-0 flex-1">
-        <span className={cn("block truncate text-sm font-medium", muted ? "text-[var(--muted)]" : "text-[var(--text)]")}>{title}</span>
-        {meta ? <span className="block truncate text-xs text-[var(--muted)]">{meta}</span> : null}
-      </span>
-      {trailing}
-    </>
-  );
-  const main = "flex min-w-0 flex-1 items-center gap-3 self-stretch";
-  return (
-    <div className={cn("row-card", action ? "pr-1" : undefined)} data-interactive={href ? "" : undefined}>
-      {href ? (
-        <Link href={href} className={cn(main, "-outline-offset-2! rounded-[var(--radius-inner)]")}>
-          {body}
-        </Link>
-      ) : (
-        <div className={main}>{body}</div>
-      )}
-      {action}
     </div>
   );
 }

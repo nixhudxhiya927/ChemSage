@@ -5,44 +5,37 @@ import { useParams, useSearchParams } from "next/navigation";
 import { ButtonLink } from "@/components/ui/Button";
 import { ErrorBlock, LockedScreen } from "@/components/ui/Feedback";
 import { supabase } from "@/lib/supabase";
-import type { Profile } from "@/lib/types";
-import { shortDate } from "@/lib/utils";
+import type { Profile, ProfileContact } from "@/lib/types";
 import { useAuth } from "@/providers/AuthProvider";
 import AcademicTab from "./components/AcademicTab";
-import ActivityTab from "./components/ActivityTab";
 import AdminTab from "./components/AdminTab";
-import BookmarksTab from "./components/BookmarksTab";
-import ContentTab from "./components/ContentTab";
-import { completenessOf, firstNameOf, loadActivity, loadProfileStats, profileFinding, useSource } from "./components/data";
+import ContactSection from "./components/ContactSection";
+import { loadContact, loadContributions, useSource } from "./components/data";
 import MediaTab from "./components/MediaTab";
 import OverviewTab from "./components/OverviewTab";
+import { RowSkeletons, SettingsStack } from "./components/parts";
 import PersonalTab from "./components/PersonalTab";
 import { ProfileHeader, ProfileHeaderSkeleton, type ProfileTab } from "./components/ProfileHeader";
 import SecurityTab from "./components/SecurityTab";
 import SettingsTab from "./components/SettingsTab";
 
-/** Your own profile: every area. Admin appears only to admins, on someone else's profile. */
+/** Your own profile: the overview and the settings behind Edit profile. */
 const OWNER_TABS: ProfileTab[] = [
   { value: "overview", label: "Overview" },
-  { value: "personal", label: "Personal" },
-  { value: "academic", label: "Academic" },
-  { value: "media", label: "Media" },
-  { value: "activity", label: "Activity" },
-  { value: "uploads", label: "Uploads" },
-  { value: "starred", label: "Starred" },
-  { value: "security", label: "Security" },
-  { value: "settings", label: "Settings" },
+  { value: "details", label: "Details" },
+  { value: "photos", label: "Photo and banner" },
+  { value: "security", label: "Password and sign-in" },
+  { value: "appearance", label: "Appearance" },
 ];
-const OTHER_TABS: ProfileTab[] = [
+const ADMIN_TABS: ProfileTab[] = [
   { value: "overview", label: "Overview" },
-  { value: "activity", label: "Activity" },
+  { value: "admin", label: "Admin" },
 ];
-const ADMIN_TAB: ProfileTab = { value: "admin", label: "Admin" };
 
 /**
- * A student's profile: whose it is and what their uploads have done, then one area at a
- * time through ?tab=. Another student's profile shows Overview and Activity and a Message
- * button. The view is keyed by the person, so moving between profiles starts clean.
+ * A member's profile: who they are, how to reach them and what they have contributed.
+ * Your own profile adds the settings tabs (?tab=); admins see an Admin tab on others.
+ * The view is keyed by the person, so moving between profiles starts clean.
  */
 export default function ProfilePage() {
   const { userId } = useParams<{ userId: string }>();
@@ -78,14 +71,8 @@ function ProfileView({ userId }: { userId: string }) {
       .then(
         ({ data, error }) => {
           if (!alive) return;
-          if (error) {
-            setStatus("error");
-            return;
-          }
-          if (!data) {
-            setStatus("missing");
-            return;
-          }
+          if (error) return setStatus("error");
+          if (!data) return setStatus("missing");
           setProfile(data as Profile);
           setStatus("ready");
         },
@@ -101,15 +88,12 @@ function ProfileView({ userId }: { userId: string }) {
   const isOwner = me?.id === userId;
   const isAdmin = me?.role === "admin";
   const sourceKey = status === "ready" ? userId : null;
-  const stats = useSource(sourceKey, loadProfileStats);
-  const activity = useSource(sourceKey, loadActivity);
+  const contributions = useSource(sourceKey, loadContributions);
+  const contact = useSource(sourceKey, loadContact);
 
-  const tabs = useMemo(() => (isOwner ? OWNER_TABS : isAdmin ? [...OTHER_TABS, ADMIN_TAB] : OTHER_TABS), [isOwner, isAdmin]);
+  const tabs = useMemo(() => (isOwner ? OWNER_TABS : isAdmin ? ADMIN_TABS : []), [isOwner, isAdmin]);
   const requested = (params.get("tab") ?? "overview").toLowerCase();
   const tab = tabs.some((item) => item.value === requested) ? requested : "overview";
-
-  const activityCount = activity.data ? activity.data.length : (stats.data?.activityCount ?? null);
-  const completeness = useMemo(() => (profile ? completenessOf(profile, activityCount) : null), [profile, activityCount]);
 
   const onProfileChange = useCallback(
     (next: Profile) => {
@@ -120,10 +104,7 @@ function ProfileView({ userId }: { userId: string }) {
     [isOwner, refreshProfile],
   );
 
-  const retryProfile = useCallback(() => {
-    setStatus("loading");
-    setAttempt((n) => n + 1);
-  }, []);
+  const onContactChange = useCallback((next: ProfileContact | null) => contact.set(() => next), [contact]);
 
   if (status === "loading") return <ProfileLoading />;
   if (status === "missing") {
@@ -132,48 +113,51 @@ function ProfileView({ userId }: { userId: string }) {
         title="Profile not found"
         description="This person isn't on ChemSAGE, or their profile is hidden from you."
         action={
-          <ButtonLink href="/dashboard" variant="secondary">
-            Open Home
+          <ButtonLink href="/people" variant="secondary">
+            Open People
           </ButtonLink>
         }
       />
     );
   }
-  if (status === "error" || !profile || !completeness) {
+  if (status === "error" || !profile) {
     return (
       <div>
         <h1 className="text-h1">Profile</h1>
-        <ErrorBlock className="mt-4" what="this profile" onRetry={retryProfile} />
+        <ErrorBlock
+          className="mt-4"
+          what="this profile"
+          onRetry={() => {
+            setStatus("loading");
+            setAttempt((n) => n + 1);
+          }}
+        />
       </div>
     );
   }
 
-  const finding = stats.data
-    ? profileFinding(profile, isOwner, stats.data, completeness.percent)
-    : stats.error
-      ? isOwner
-        ? `Your profile is ${completeness.percent}% complete.`
-        : `${firstNameOf(profile.name)} joined ${shortDate(profile.created_at) || "ChemSAGE"}.`
-      : null;
   const tabLabel = tabs.find((item) => item.value === tab)?.label ?? "Overview";
-  const tabHref = (value: string) => `/profile/${encodeURIComponent(profile.id)}?tab=${value}`;
 
   return (
     <div className="@container">
-      <ProfileHeader profile={profile} finding={finding} isOwner={isOwner} tabs={tabs} tab={tab} />
+      <ProfileHeader profile={profile} isOwner={isOwner} tabs={tabs} tab={tab} />
 
-      <div role="tabpanel" aria-label={tabLabel} className="mt-8">
-        {tab === "overview" ? (
-          <OverviewTab profile={profile} isOwner={isOwner} stats={stats} activity={activity} completeness={completeness} tabHref={tabHref} />
+      <div role={tabs.length ? "tabpanel" : undefined} aria-label={tabs.length ? tabLabel : undefined} className="mt-8">
+        {tab === "overview" ? <OverviewTab profile={profile} isOwner={isOwner} contact={contact} contributions={contributions} /> : null}
+        {tab === "details" && isOwner ? (
+          <SettingsStack>
+            <PersonalTab profile={profile} onSaved={onProfileChange} />
+            {contact.loading && !contact.data && !contact.error ? (
+              <RowSkeletons count={1} />
+            ) : (
+              <ContactSection key={contact.data?.updated_at ?? "none"} profile={profile} contact={contact.data} onSaved={onContactChange} />
+            )}
+            <AcademicTab profile={profile} onSaved={onProfileChange} />
+          </SettingsStack>
         ) : null}
-        {tab === "personal" && isOwner ? <PersonalTab profile={profile} onSaved={onProfileChange} /> : null}
-        {tab === "academic" && isOwner ? <AcademicTab profile={profile} onSaved={onProfileChange} /> : null}
-        {tab === "media" && isOwner ? <MediaTab profile={profile} onSaved={onProfileChange} /> : null}
-        {tab === "activity" ? <ActivityTab profile={profile} isOwner={isOwner} activity={activity} /> : null}
-        {tab === "uploads" && isOwner ? <ContentTab profile={profile} isOwner={isOwner} isAdmin={isAdmin} onChange={stats.retry} /> : null}
-        {tab === "starred" && isOwner ? <BookmarksTab profile={profile} onChange={stats.retry} /> : null}
+        {tab === "photos" && isOwner ? <MediaTab profile={profile} onSaved={onProfileChange} /> : null}
         {tab === "security" && isOwner ? <SecurityTab profile={profile} /> : null}
-        {tab === "settings" && isOwner ? <SettingsTab /> : null}
+        {tab === "appearance" && isOwner ? <SettingsTab /> : null}
         {tab === "admin" && isAdmin && !isOwner ? <AdminTab profile={profile} /> : null}
       </div>
     </div>

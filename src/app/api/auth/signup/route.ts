@@ -152,7 +152,8 @@ export async function POST(request: Request) {
         programme: rProg,
         batch_year: parseInt(String(rBatch)) || 2024,
         status: initialStatus,
-        role: 'student'
+        role: 'student',
+        email
       });
 
       if (repairError) {
@@ -213,7 +214,8 @@ export async function POST(request: Request) {
       programme: finalProgramme,
       batch_year: finalBatchYear,
       status: initialStatus,
-      role: 'student'
+      role: 'student',
+      email
     });
 
     if (profileError) {

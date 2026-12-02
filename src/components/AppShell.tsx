@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Search, X } from "lucide-react";
@@ -20,13 +20,13 @@ const roundButton =
   "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)] hover:text-[var(--text)]";
 
 /**
- * Laid out like Google's apps: a full-width top bar, navigation on the grey
- * canvas, and the page itself on a rounded sheet.
+ * Laid out like Google Drive: a full-width top bar, navigation on the grey
+ * canvas, and the page itself on a rounded white sheet. On a phone the sheet fills the
+ * screen and an iOS-style tab bar sits at the bottom.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  // Conversations fill the sheet edge to edge, like an inbox; other pages get page margins
-  const fullBleed = pathname.startsWith("/hub") || /^\/groups\/[^/]+/.test(pathname);
+  const mainRef = useRef<HTMLElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The shell renders only on the client (after the auth check), so storage is readable here
@@ -37,6 +37,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return false;
     }
   });
+
+  // A new page starts at the top, like a pushed screen
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [pathname]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -87,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={toggleMenu} aria-label="Main menu" className={roundButton}>
             <Menu size={22} />
           </button>
-          <Link href="/dashboard" className="mr-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-full py-2 pl-1 pr-3 md:w-[10.5rem]" aria-label="ChemSAGE dashboard">
+          <Link href="/dashboard" className="mr-2 flex min-h-11 shrink-0 items-center gap-2.5 rounded-full py-2 pl-1 pr-3 md:w-[12.5rem]" aria-label="ChemSAGE home">
             <LogoMark size={26} />
             <Wordmark className="max-[359px]:hidden" />
           </Link>
@@ -95,11 +100,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="hidden h-12 w-full max-w-[44rem] items-center gap-4 rounded-full bg-[var(--hover)] px-5 text-left text-sm text-[var(--muted)] transition-[background-color,box-shadow] duration-[var(--t-ui)] hover:bg-[var(--ground)] hover:shadow-[var(--elev-md)] md:flex"
+            className="hidden h-11 w-full max-w-[40rem] items-center gap-3.5 rounded-full bg-[var(--hover)] px-5 text-left text-sm text-[var(--muted)] transition-[background-color,box-shadow] duration-[var(--t-hover)] hover:bg-[var(--ground)] hover:shadow-[var(--elev-md)] md:flex"
           >
             <Search size={20} className="shrink-0" />
-            <span className="flex-1 truncate">Search notes, papers, people</span>
-            <kbd className="hidden font-sans text-xs text-[var(--muted)] lg:inline">Ctrl K</kbd>
+            <span className="flex-1 truncate">Search papers, notes and people</span>
+            <kbd className="hidden rounded-[var(--radius-xs)] bg-[var(--ground)] px-1.5 py-0.5 font-sans text-[11px] text-[var(--muted)] shadow-[var(--elev-sm)] lg:inline">Ctrl K</kbd>
           </button>
 
           <div className="ml-auto flex items-center gap-1">
@@ -129,19 +134,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </aside>
 
           <main
+            ref={mainRef}
             id="main"
             tabIndex={-1}
-            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--ground)] outline-none md:mb-4 md:mr-4 md:rounded-[var(--radius-sheet)]"
+            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--ground)] outline-none md:mb-3 md:mr-3 md:rounded-[var(--radius-sheet)] md:shadow-[var(--elev-sm)]"
           >
-            {fullBleed ? (
-              <div className="h-full">{children}</div>
-            ) : (
-              // The centred 1100px column: 12 x 77 + 11 x 16 = 1100, padded by --page-pad on each side
-              <div className="mx-auto w-full max-w-[calc(var(--content-max)+var(--page-pad)*2)] px-[var(--page-pad)] py-[var(--page-pad)]">
-                {children}
-                <SampleNotice className="mt-10" />
-              </div>
-            )}
+            <div className="mx-auto w-full max-w-[calc(var(--content-max)+var(--page-pad)*2)] px-[var(--page-pad)] py-[var(--page-pad)]">
+              {children}
+              <SampleNotice className="mt-10" />
+            </div>
           </main>
         </div>
 

@@ -19,6 +19,7 @@ const ACTION_LABEL: Record<string, string> = {
   ban_user: "Banned",
   unban_user: "Unbanned",
   make_admin: "Made admin",
+  grant_admin: "Made admin",
   revoke_admin: "Removed as admin",
   repair_user: "Repaired the profile",
 };

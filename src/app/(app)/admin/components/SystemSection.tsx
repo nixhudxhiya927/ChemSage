@@ -1,21 +1,27 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { EmptyState, Skeleton } from "@/components/ui/Feedback";
-import { Missing, Panel, ProgressBar, ViewAll } from "@/components/ui/Kit";
+import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/Feedback";
+import { Missing, Panel } from "@/components/ui/Kit";
+import { MAX_FILE_MB } from "@/lib/library";
 import { isDemoMode, supabase } from "@/lib/supabase";
-import type { ExamPaper, ResourceItem } from "@/lib/types";
+import type { AdminStats } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { STORAGE_LIMIT, STORAGE_LIMIT_LABEL, int, plural, sizeText, tabHref, useSource, type LogAction, type Source } from "./adminData";
+import {
+  DATABASE_LIMIT,
+  DATABASE_LIMIT_LABEL,
+  STORAGE_LIMIT,
+  STORAGE_LIMIT_LABEL,
+  int,
+  lastUpdated,
+  sizeText,
+  useSource,
+  type Source,
+} from "./adminData";
+import { UsageBar } from "./OverviewSection";
 import { RowCardsSkeleton, SourceError } from "./shared";
-
-interface SystemProps {
-  resources: Source<ResourceItem[]>;
-  papers: Source<ExamPaper[]>;
-  logAdminAction: LogAction;
-}
 
 /** A sign-in account with no profile row, from the get_orphan_users RPC. */
 interface Orphan {
@@ -32,136 +38,86 @@ const loadOrphans = async (): Promise<Orphan[]> => {
 };
 
 /**
- * System: how much storage is used, is the database reachable, and are there sign-in accounts
- * without a profile (the repair tool the System tab has always had).
+ * System: how close the project is to the Supabase free plan, the limits uploads run under,
+ * and sign-in accounts that have no profile (with the repair tool).
  */
-export default function SystemSection({ resources, papers, logAdminAction }: SystemProps) {
+export default function SystemSection({ stats, onRepaired }: { stats: Source<AdminStats | null>; onRepaired: () => void }) {
   return (
     <div className="grid grid-cols-12 gap-4">
-      <StoragePanel resources={resources} papers={papers} className="col-span-12 @min-[900px]:col-span-8" detailed />
-      <ServicePanel resources={resources} papers={papers} className="col-span-12 @min-[900px]:col-span-4" />
-      <RepairPanel logAdminAction={logAdminAction} className="col-span-12" />
+      <UsageDetail stats={stats} className="col-span-12 @min-[900px]:col-span-7" />
+      <ServicePanel stats={stats} className="col-span-12 @min-[900px]:col-span-5" />
+      <RepairPanel onRepaired={onRepaired} className="col-span-12" />
     </div>
   );
 }
 
-/* ─── Storage: the bar at its true ratio, labelled at both ends ─────────────── */
+/* ─── Usage against the free plan ──────────────────────────────────────────── */
 
-export function StoragePanel({
-  resources,
-  papers,
-  className,
-  detailed,
-}: {
-  resources: Source<ResourceItem[]>;
-  papers: Source<ExamPaper[]>;
-  className?: string;
-  /** The System tab adds the Vault and past-paper split; the Folders tab links here instead. */
-  detailed?: boolean;
-}) {
-  const totals = useMemo(() => {
-    if (!resources.data || !papers.data) return null;
-    const vault = resources.data.reduce((sum, row) => sum + (Number(row.file_size) || 0), 0);
-    const exams = papers.data.reduce((sum, row) => sum + (Number(row.file_size) || 0), 0);
-    return { vault, exams, total: vault + exams, files: resources.data.length, papers: papers.data.length };
-  }, [resources.data, papers.data]);
-
-  const failed = resources.error || papers.error;
+function UsageDetail({ stats, className }: { stats: Source<AdminStats | null>; className?: string }) {
+  const s = stats.data;
   return (
-    <Panel
-      title="Storage"
-      titleId={detailed ? "admin-storage" : "admin-storage-summary"}
-      action={detailed ? undefined : <ViewAll href={tabHref("system")}>System</ViewAll>}
-      className={className}
-    >
-      {failed ? (
-        <SourceError
-          source={{
-            error: true,
-            loading: false,
-            updatedAt: resources.updatedAt ?? papers.updatedAt,
-            retry: () => {
-              if (resources.error) resources.retry();
-              if (papers.error) papers.retry();
-            },
-          }}
-          what="storage"
-          className="mb-3"
-        />
-      ) : null}
-
-      {!totals && !failed ? (
-        <div role="status" aria-label="Loading storage">
-          <Skeleton className="h-10 w-28" />
-          <Skeleton className="mt-3 h-1" />
-          <div className="mt-1.5 flex justify-between">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-3 w-10" />
-          </div>
+    <Panel title="Free plan usage" titleId="admin-storage" className={className}>
+      {stats.error && !s ? <ErrorBlock what="usage" lastUpdated={lastUpdated(stats)} onRetry={stats.retry} className="min-h-11" /> : null}
+      {!s && !stats.error ? (
+        <div role="status" aria-label="Loading usage" className="space-y-6">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
         </div>
       ) : null}
-
-      {totals ? (
+      {s ? (
         <>
-          <p className="text-kpi">
-            {sizeText(totals.total).split(" ")[0]}
-            <span className="ml-1 text-sm text-[var(--muted)]">{sizeText(totals.total).split(" ")[1]}</span>
+          <div className="space-y-6">
+            <UsageBar label="File storage" used={s.storage_bytes} limit={STORAGE_LIMIT} limitLabel={STORAGE_LIMIT_LABEL} />
+            <UsageBar label="Database" used={s.database_bytes} limit={DATABASE_LIMIT} limitLabel={DATABASE_LIMIT_LABEL} />
+          </div>
+          <dl className="mt-6">
+            <Fact label="Past papers and Vault files" value={`${int(s.papers + s.notes)} files, ${sizeText(s.storage_bytes)}`} />
+            <Fact label="Average file" value={s.papers + s.notes ? sizeText(s.storage_bytes / (s.papers + s.notes)) : <Missing label="No files" />} />
+            <Fact label="Room left for files at that size" value={s.papers + s.notes ? `about ${int(Math.max(0, Math.floor((STORAGE_LIMIT - s.storage_bytes) / Math.max(1, s.storage_bytes / (s.papers + s.notes)))))}` : <Missing label="No files" />} />
+          </dl>
+          <p className="mt-4 text-xs text-[var(--muted)]">
+            File storage counts the papers and Vault files on record; avatars and banners add a little more. Old notifications and audit entries are pruned every night to keep the database small.
           </p>
-          <ProgressBar
-            value={totals.total}
-            max={STORAGE_LIMIT}
-            label={`${sizeText(totals.total)} of ${STORAGE_LIMIT_LABEL} used`}
-            startLabel={`${sizeText(totals.total)} used`}
-            endLabel={STORAGE_LIMIT_LABEL}
-            className="mt-3"
-          />
-          {detailed ? (
-            <dl className="mt-5">
-              <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
-                <dt className="text-sm text-[var(--text)]">
-                  Vault files <span className="text-[var(--muted)] tabular">{`${int(totals.files)}`}</span>
-                </dt>
-                <dd className="text-sm tabular text-[var(--text)]">{sizeText(totals.vault)}</dd>
-              </div>
-              <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
-                <dt className="text-sm text-[var(--text)]">
-                  Past papers <span className="text-[var(--muted)] tabular">{`${int(totals.papers)}`}</span>
-                </dt>
-                <dd className="text-sm tabular text-[var(--text)]">{sizeText(totals.exams)}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="mt-4 text-xs text-[var(--muted)]">{`${plural(totals.files, "Vault file")} and ${plural(totals.papers, "past paper")}.`}</p>
-          )}
         </>
       ) : null}
     </Panel>
   );
 }
 
-/* ─── Service: what we actually know about the connection ──────────────────── */
+function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
+      <dt className="text-sm text-[var(--text)]">{label}</dt>
+      <dd className="text-right text-sm tabular text-[var(--muted)]">{value}</dd>
+    </div>
+  );
+}
 
-function ServicePanel({ resources, papers, className }: { resources: Source<ResourceItem[]>; papers: Source<ExamPaper[]>; className?: string }) {
-  const reached = Boolean(resources.data || papers.data);
-  const failed = resources.error && papers.error;
-  const loading = !reached && !failed;
+/* ─── Service: what we actually know about the connection and the limits ──── */
+
+function ServicePanel({ stats, className }: { stats: Source<AdminStats | null>; className?: string }) {
+  const loading = !stats.data && !stats.error;
   return (
     <Panel title="Service" titleId="admin-service" className={className}>
       <dl>
         <div className="flex min-h-12 items-center justify-between gap-3">
           <dt className="text-sm text-[var(--text)]">Database</dt>
           <dd className="text-sm text-[var(--muted)]">
-            {isDemoMode ? "Not connected" : loading ? <Skeleton className="h-3.5 w-20" /> : failed ? <span className="text-[var(--negative)]">Not reachable</span> : "Connected"}
+            {isDemoMode ? (
+              "Not connected (demo data)"
+            ) : loading ? (
+              <Skeleton className="h-3.5 w-20" />
+            ) : stats.error && !stats.data ? (
+              <span className="text-[var(--negative)]">Not reachable</span>
+            ) : (
+              <span className="text-[var(--positive)]">Connected</span>
+            )}
           </dd>
         </div>
-        <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
-          <dt className="text-sm text-[var(--text)]">Storage limit</dt>
-          <dd className="text-sm tabular text-[var(--muted)]">{STORAGE_LIMIT_LABEL}</dd>
-        </div>
-        <div className="flex min-h-12 items-center justify-between gap-3 border-t border-[var(--rule)]">
-          <dt className="text-sm text-[var(--text)]">Largest upload</dt>
-          <dd className="text-sm tabular text-[var(--muted)]">50 MB</dd>
-        </div>
+        <Fact label="Plan" value="Supabase Free" />
+        <Fact label="Largest upload" value={`${MAX_FILE_MB} MB`} />
+        <Fact label="Avatar, banner" value="2 MB, 4 MB" />
+        <Fact label="Courses in the catalogue" value={stats.data ? int(stats.data.courses) : <Missing label="Not loaded" />} />
       </dl>
     </Panel>
   );
@@ -169,13 +125,14 @@ function ServicePanel({ resources, papers, className }: { resources: Source<Reso
 
 /* ─── Account repair: sign-in accounts with no profile row ──────────────────── */
 
-function RepairPanel({ logAdminAction, className }: { logAdminAction: LogAction; className?: string }) {
+function RepairPanel({ onRepaired, className }: { onRepaired: () => void; className?: string }) {
   const orphans = useSource(true, loadOrphans);
   const [repairing, setRepairing] = useState<string | null>(null);
 
   const repair = async (orphan: Orphan) => {
     const label = orphan.email || orphan.raw_user_meta_data?.name || "this account";
     setRepairing(orphan.id);
+    // repair_user writes its own audit entry
     const { error } = await supabase.rpc("repair_user", { target_user_id: orphan.id });
     setRepairing(null);
     if (error) {
@@ -183,19 +140,16 @@ function RepairPanel({ logAdminAction, className }: { logAdminAction: LogAction;
       return;
     }
     orphans.set((current) => current.filter((candidate) => candidate.id !== orphan.id));
-    toast(`Repaired the profile for ${label}.`);
-    await logAdminAction("repair_user", "user", orphan.id, { email: orphan.email ?? "", name: orphan.raw_user_meta_data?.name ?? "" });
+    toast.success(`Repaired the profile for ${label}. It now waits for approval.`);
+    onRepaired();
   };
 
   const list = orphans.data;
   return (
-    <Panel
-      title="Account repair"
-      titleId="admin-repair"
-      count={list && list.length ? list.length : undefined}
-      className={className}
-    >
-      <p className="text-body mb-3">Sign-in accounts that have no profile can&apos;t open ChemSAGE. Repair creates the missing profile from the sign-up details.</p>
+    <Panel title="Account repair" titleId="admin-repair" count={list && list.length ? list.length : undefined} className={className}>
+      <p className="text-body mb-3">
+        Sign-in accounts that have no profile can&apos;t open ChemSAGE. Repair creates the missing profile from the sign-up details; it then waits for approval.
+      </p>
       <SourceError source={orphans} what="accounts without a profile" className="mb-3" />
       {!list && !orphans.error ? <RowCardsSkeleton count={1} label="Loading accounts without a profile" disc={false} /> : null}
       {list && !list.length ? <EmptyState title="Every sign-in account has a profile." /> : null}
@@ -208,9 +162,7 @@ function RepairPanel({ logAdminAction, className }: { logAdminAction: LogAction;
               <li key={orphan.id} className={cn("row-card pr-1", repairing === orphan.id && "opacity-50")}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-[var(--text)]">{orphan.email || <Missing label="No email" />}</span>
-                  <span className="block truncate text-xs text-[var(--muted)] tabular">
-                    {[meta?.name, roll].filter(Boolean).join(", ") || "No sign-up details"}
-                  </span>
+                  <span className="block truncate text-xs text-[var(--muted)] tabular">{[meta?.name, roll].filter(Boolean).join(", ") || "No sign-up details"}</span>
                 </span>
                 <Button
                   variant="secondary"

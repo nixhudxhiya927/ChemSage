@@ -6,40 +6,13 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   ChemSAGE design system v5: Editorial greeting
+   ChemSAGE design system v6: Library
 
-   Warm graphite on white. Tonal panels one step off white carry the
-   structure; every figure is set at regular weight. One deep teal means
-   "now" (under 2% of the screen) and one red means "this has failed".
-   Instrument Sans everywhere, Instrument Serif for the greeting only.
-
-   Every value lives in the token block of app-kit.css. This file only maps
-   the older token names onto those tokens and adds shared primitives.
-
-   Grid: a centred 1100px column on 12 columns, 12 x 77 + 11 x 16 = 1100.
-   At 1440 with the 224px drawer the sheet is 1440 - 224 - 16 = 1200px wide,
-   and the column sits 50px in from each side (48px page padding + 2px).
-   Spans used: 3 = 263, 4 = 356, 6 = 542, 8 = 728, 9 = 821, so
-   4 x 263 + 3 x 16 = 821 + 16 + 263 = 542 + 16 + 542 = 1100.
+   Neutral greys and the platform's own UI font, the way Apple and Google set
+   their products. One blue marks what you can act on. Every value lives in
+   the token block of app-kit.css; this file maps older token names onto
+   those tokens and adds the shared primitives.
    ═══════════════════════════════════════════════════════════════════════════ */
-
-/* The fonts are the local files in ./fonts (SIL OFL 1.1, licences beside them). Declared here rather
-   than with next/font so the family names stay exactly "Instrument Sans" and "Instrument Serif". */
-@font-face {
-  font-family: "Instrument Sans";
-  src: url("./fonts/InstrumentSans-Variable.ttf") format("truetype");
-  font-weight: 400 700;
-  font-stretch: 75% 100%;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("./fonts/InstrumentSerif-Regular.ttf") format("truetype");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
 
 /* ═══ Older token names, mapped onto the sheet's tokens ═══════════════════ */
 
@@ -144,9 +117,8 @@
   --color-foreground: var(--text);
 
   --font-sans: var(--font);
-  --font-display: var(--font);
-  --font-serif: var(--font-greeting);
-  --font-mono: var(--font);
+  --font-serif: var(--font-display);
+  --font-mono: var(--font-code);
 
   --text-xs: var(--fs-small);
   --text-xs--line-height: var(--lh-small);
@@ -213,8 +185,8 @@
   }
 
   ::selection {
-    background: var(--text);
-    color: var(--ground);
+    background: var(--pill-accent-bg);
+    color: var(--text);
   }
 
   button,
@@ -293,8 +265,8 @@
   }
   input[type="checkbox"]:not(.switch):focus-visible::before,
   input[type="radio"]:focus-visible::before {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 1px;
   }
   input[type="checkbox"]:disabled,
   input[type="radio"]:disabled {
@@ -304,8 +276,8 @@
 }
 
 :focus-visible {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -342,8 +314,10 @@
     margin-bottom: 12px;
   }
   .panel-title {
+    font-family: var(--font-display);
     font-size: var(--fs-section);
-    line-height: var(--lh-body);
+    line-height: 24px;
+    letter-spacing: -0.01em;
     font-weight: 600;
     color: var(--text);
   }
@@ -427,7 +401,7 @@
     gap: 4px;
     min-height: 44px;
     min-width: 44px;
-    color: var(--text);
+    color: var(--accent-ink);
     font-weight: 500;
     text-underline-offset: 4px;
     white-space: nowrap;
@@ -509,13 +483,13 @@
 
 /* ═══ Typography ═══════════════════════════════════════════════════════════ */
 
-/* The serif greeting: the dashboard h1 and the landing headline, nowhere else */
+/* Large titles: the dashboard greeting and the landing sections */
 @utility text-display {
-  font-family: var(--font-greeting);
+  font-family: var(--font-display);
   font-size: var(--fs-title-sm);
   line-height: var(--lh-title-sm);
-  font-weight: 400;
-  letter-spacing: 0;
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
   color: var(--text);
   @media (min-width: 641px) {
     font-size: var(--fs-title-md);
@@ -527,21 +501,27 @@
   }
 }
 
-/* Page titles: the sans at 24/400 */
+/* Page titles: 28/600, tracked in slightly like a native large title */
 @utility text-h1 {
-  font-family: var(--font);
+  font-family: var(--font-display);
   font-size: var(--fs-page);
   line-height: var(--lh-page);
-  font-weight: 400;
-  letter-spacing: 0;
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
   color: var(--text);
+  @media (max-width: 640px) {
+    font-size: 24px;
+    line-height: 30px;
+  }
 }
 
 /* Panel and section titles */
 @utility text-h2 {
+  font-family: var(--font-display);
   font-size: var(--fs-section);
-  line-height: var(--lh-body);
+  line-height: 24px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
@@ -578,15 +558,17 @@
 
 /* Figures: regular weight, tabular */
 @utility text-kpi {
+  font-family: var(--font-display);
   font-size: var(--fs-kpi);
   line-height: var(--lh-kpi);
-  font-weight: 400;
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
 @utility text-mono {
-  font-family: var(--font);
+  font-family: var(--font-code);
   font-variant-numeric: tabular-nums;
 }
 
@@ -594,9 +576,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Retired: the expanded heading cut belonged to the old typeface */
 @utility font-display {
-  font-family: var(--font);
+  font-family: var(--font-display);
 }
 
 /* ═══ Layout helpers ═══════════════════════════════════════════════════════ */
@@ -630,68 +611,48 @@
 @utility glass-border { border: 1px solid var(--border); }
 @utility text-gradient { color: var(--text); }
 
-/* ═══ Markdown inside chat bubbles ═════════════════════════════════════════ */
-
-.md-content {
-  overflow-wrap: anywhere;
-  line-height: var(--lh-body);
-}
-.md-content p { margin: 0; }
-.md-content p + p { margin-top: 0.45em; }
-.md-content a { text-decoration: underline; text-underline-offset: 2px; }
-.md-content ul,
-.md-content ol { margin: 0.25em 0; padding-left: 1.25em; }
-.md-content ul { list-style: disc; }
-.md-content ol { list-style: decimal; }
-.md-content code {
-  font-family: var(--font-code);
-  font-size: 0.86em;
-  padding: 0.1em 0.35em;
-  border-radius: var(--radius-xs);
-  background: color-mix(in oklab, currentColor 10%, transparent);
-}
-.md-content pre {
-  margin: 0.4em 0;
-  padding: 0.6em 0.75em;
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, currentColor 8%, transparent);
-  overflow-x: auto;
-}
-.md-content pre code { padding: 0; background: none; }
-.md-content img { max-width: 100%; max-height: 320px; border-radius: var(--radius-lg); }
-.md-content blockquote {
-  margin: 0.3em 0;
-  padding-left: 0.75em;
-  border-left: 2px solid color-mix(in oklab, currentColor 35%, transparent);
-}
-.md-content .katex-display { margin: 0.4em 0; overflow-x: auto; overflow-y: hidden; }
-
-/* ═══ Motion: feedback only, one pair (180ms, strong ease-out) ═════════════ */
+/* ═══ Motion: quick, springy, and only where something changed ═══════════ */
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes scale-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes panel-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
 @keyframes slide-in-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes spinner { to { transform: rotate(360deg); } }
 @keyframes scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
-@keyframes skeleton { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+@keyframes skeleton { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 @utility animate-fade-in { animation: fade-in var(--t-ui) var(--ease-out) both; }
-@utility animate-scale-in { animation: scale-in var(--t-ui) var(--ease-out) both; }
+@utility animate-page-in { animation: page-in var(--t-page) var(--ease-out) both; }
+@utility animate-scale-in { animation: scale-in var(--t-ui) var(--ease-spring) both; }
 @utility animate-backdrop-enter { animation: fade-in var(--t-ui) var(--ease-out) both; }
-@utility animate-sheet-up { animation: sheet-up var(--t-ui) var(--ease-out) both; }
+@utility animate-sheet-up { animation: sheet-up var(--t-page) var(--ease-out) both; }
 @utility animate-slide-down { animation: rise var(--t-ui) var(--ease-out) both; }
 @utility animate-row-in { animation: rise var(--t-ui) var(--ease-out) both; }
-@utility animate-drawer-in { animation: drawer-in var(--t-ui) var(--ease-out) both; }
+@utility animate-drawer-in { animation: drawer-in var(--t-page) var(--ease-out) both; }
+@utility animate-panel-in { animation: panel-in var(--t-page) var(--ease-out) both; }
 @utility animate-slide-in-right { animation: slide-in-right var(--t-ui) var(--ease-out) both; }
 @utility animate-spinner { animation: spinner 0.7s linear infinite; }
 @utility animate-spectrum-scan { animation: scan 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
-@utility animate-skeleton { animation: skeleton 1.6s ease-in-out infinite; }
+@utility animate-skeleton { animation: skeleton 1.4s ease-in-out infinite; }
+@utility animate-slide-up { animation: rise var(--t-ui) var(--ease-out) both; }
+@utility animate-fade-in-up { animation: rise var(--t-ui) var(--ease-out) both; }
 
-/* Page-load entrances were decoration; they render in place */
-@utility animate-slide-up { animation: none; }
-@utility animate-fade-in-up { animation: none; }
-@utility animate-msg-left { animation: none; }
-@utility animate-msg-right { animation: none; }
+/* Lists stagger in by a few milliseconds per row, capped so long lists never wait */
+@utility stagger {
+  & > * { animation: rise var(--t-ui) var(--ease-out) both; }
+  & > *:nth-child(2) { animation-delay: 20ms; }
+  & > *:nth-child(3) { animation-delay: 40ms; }
+  & > *:nth-child(4) { animation-delay: 60ms; }
+  & > *:nth-child(5) { animation-delay: 80ms; }
+  & > *:nth-child(n + 6) { animation-delay: 100ms; }
+}
+
+/* A pressable surface: shrinks a touch under the finger, like iOS */
+@utility pressable {
+  transition: transform var(--t-press) var(--ease-out), background-color var(--t-hover) var(--ease-out), box-shadow var(--t-hover) var(--ease-out);
+  &:active { transform: scale(0.98); }
+}

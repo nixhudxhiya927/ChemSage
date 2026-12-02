@@ -7,51 +7,44 @@ import { ButtonLink } from "@/components/ui/Button";
 import { LockedScreen, Skeleton } from "@/components/ui/Feedback";
 import { PageHeader, UnderlineTabs } from "@/components/ui/Kit";
 import { ConfirmDialog } from "@/components/ui/Modal";
-import { supabase } from "@/lib/supabase";
-import type { AdminAuditLog, ExamPaper, Folder, MessageRow, Profile, RegisteredRollNo, ResourceItem, StarRecord } from "@/lib/types";
+import { isDemoMode, supabase } from "@/lib/supabase";
+import type { AdminAuditLog, AdminStats, Profile, RegisteredRollNo } from "@/lib/types";
 import { useAuth } from "@/providers/AuthProvider";
 import {
   ADMIN_TABS,
   loadAudit,
-  loadFolders,
-  loadMessages,
-  loadPapers,
+  loadCourses,
   loadProfiles,
   loadRegistry,
-  loadResources,
-  loadRooms,
-  loadStars,
   loadStats,
   parseTab,
   sinceWhen,
   tabHref,
   useSource,
   waitingOf,
-  type AdminStats,
   type AdminTab,
+  type CourseRow,
   type LogAction,
-  type RoomRow,
   type Source,
 } from "./adminData";
-import AnalyticsSection from "./AnalyticsSection";
 import AuditSection from "./AuditSection";
 import ContentSection from "./ContentSection";
-import FolderSection from "./FolderSection";
+import CoursesSection from "./CoursesSection";
 import OverviewSection, { OverviewSkeleton } from "./OverviewSection";
 import PendingSection from "./PendingSection";
 import SystemSection from "./SystemSection";
 import UsersSection from "./UsersSection";
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const settle = () => new Promise((resolve) => window.setTimeout(resolve, reducedMotion() ? 0 : 180));
+const settle = () => new Promise((resolve) => window.setTimeout(resolve, reducedMotion() ? 0 : 220));
 
 /** On a phone the one primary goes full width; the header keeps it on the right above that. */
 const HEADER_CLASS = "max-sm:[&>div:first-child>div:last-child]:w-full";
 
 /**
- * Admin: who is waiting for me, and which area do I open? The finding names the queue, Review
- * approvals is the view's one primary, and the underline tabs route each area through ?tab=.
- * Every block loads, fails and retries on its own.
+ * Admin: who is waiting, what was shared, and is the project inside its plan? The finding
+ * names the queue, the underline tabs route each area through ?tab=, and every block loads,
+ * fails and retries on its own.
  */
 export function AdminView() {
   const { profile } = useAuth();
@@ -61,19 +54,14 @@ export function AdminView() {
 
   const stats = useSource(isAdmin, loadStats);
   const profiles = useSource(isAdmin, loadProfiles);
-  const resources = useSource(isAdmin, loadResources);
-  const papers = useSource(isAdmin, loadPapers);
-  const folders = useSource(isAdmin, loadFolders);
-  const rooms = useSource(isAdmin, loadRooms);
-  const stars = useSource(isAdmin, loadStars);
-  const audit = useSource(isAdmin, loadAudit);
-  const messages = useSource(isAdmin, loadMessages);
   const registry = useSource(isAdmin, loadRegistry);
+  const audit = useSource(isAdmin, loadAudit);
+  const courses = useSource(isAdmin, loadCourses);
 
   const people = useMemo(() => new Map((profiles.data ?? []).map((person) => [person.id, person])), [profiles.data]);
   const waiting = useMemo(() => (profiles.data ? waitingOf(profiles.data) : null), [profiles.data]);
 
-  /* ─── Audit writes ─────────────────────────────────────────────────────── */
+  /* ─── Audit writes (actions the database does not already log itself) ─── */
 
   const setAudit = audit.set;
   const logAdminAction = useCallback<LogAction>(
@@ -93,12 +81,17 @@ export function AdminView() {
     [profile, setAudit],
   );
 
+  /** Changes made by triggers (bans, role changes, removed uploads) appear after a short reload. */
+  const retryAudit = audit.retry;
+  const refreshAudit = useCallback(() => window.setTimeout(retryAudit, 400), [retryAudit]);
+
   /* ─── Approve and reject: one flow for the overview, the approvals table and the users menu ─── */
 
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(() => new Set());
   const [rejecting, setRejecting] = useState<Profile | null>(null);
   const [rejectBusy, setRejectBusy] = useState(false);
   const setProfiles = profiles.set;
+  const setStats = stats.set;
 
   const markLeaving = useCallback((ids: string[], on: boolean) => {
     setLeaving((current) => {
@@ -121,36 +114,43 @@ export function AdminView() {
         return;
       }
       setProfiles((current) => current.map((person) => (ids.includes(person.id) ? { ...person, status: "active" } : person)));
-      toast(`Approved ${names}.`);
+      setStats((current) =>
+        current ? { ...current, users_active: current.users_active + ids.length, users_pending: Math.max(0, current.users_pending - ids.length) } : current,
+      );
+      toast.success(`Approved ${names}.`);
       for (const person of list) {
         await logAdminAction("approve_user", "user", person.id, { name: person.name, roll_no: person.roll_no });
       }
     },
-    [logAdminAction, markLeaving, setProfiles],
+    [logAdminAction, markLeaving, setProfiles, setStats],
   );
 
   const reject = useCallback(async () => {
     const person = rejecting;
     if (!person) return;
     setRejectBusy(true);
-    const { error } = await supabase.from("profiles").delete().eq("id", person.id);
+    // The server route checks that the caller is an admin, then removes the person's files and account
+    let error: string | null = null;
+    if (isDemoMode) {
+      const result = await supabase.from("profiles").delete().eq("id", person.id);
+      error = result.error?.message ?? null;
+    } else {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const response = await fetch("/api/admin/delete-user", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+          body: JSON.stringify({ user_id: person.id }),
+        });
+        if (!response.ok) error = ((await response.json().catch(() => null)) as { error?: string } | null)?.error ?? `The server answered ${response.status}.`;
+      } catch {
+        error = "The connection dropped. Try again.";
+      }
+    }
     if (error) {
       setRejectBusy(false);
-      toast.error(`Couldn't reject ${person.name}.`, { description: error.message });
+      toast.error(`Couldn't reject ${person.name}.`, { description: error });
       return;
-    }
-    try {
-      const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/delete-user`;
-      await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`,
-        },
-        body: JSON.stringify({ user_id: person.id }),
-      });
-    } catch {
-      // The profile is gone; the sign-in account is cleaned up by the function when it is reachable.
     }
     setRejectBusy(false);
     setRejecting(null);
@@ -158,9 +158,10 @@ export function AdminView() {
     await settle();
     markLeaving([person.id], false);
     setProfiles((current) => current.filter((candidate) => candidate.id !== person.id));
+    setStats((current) => (current ? { ...current, users_pending: Math.max(0, current.users_pending - 1) } : current));
     toast(`Rejected ${person.name}.`);
     await logAdminAction("reject_user", "user", person.id, { name: person.name, roll_no: person.roll_no });
-  }, [logAdminAction, markLeaving, rejecting, setProfiles]);
+  }, [logAdminAction, markLeaving, rejecting, setProfiles, setStats]);
 
   /* ─── Keep the selected tab in view when the row scrolls on a phone ─── */
 
@@ -184,7 +185,7 @@ export function AdminView() {
         title="Admin"
         finding={<Finding waiting={waiting} failed={profiles.error && !profiles.data} />}
         actions={
-          tab !== "approvals" ? (
+          tab !== "approvals" && waiting?.length ? (
             <ButtonLink href={tabHref("approvals")} scroll={false} variant="primary" className="max-sm:w-full">
               Review approvals
             </ButtonLink>
@@ -193,21 +194,21 @@ export function AdminView() {
         className={HEADER_CLASS}
       >
         <div ref={tabsRef} className="mt-5">
-          {/* Short labels ("Users") are narrower than 44px: widen each tab's box, text centred */}
           <UnderlineTabs tabs={tabs} value={tab} label="Admin areas" className="[&_[role=tab]]:min-w-11 [&_[role=tab]]:justify-center" />
         </div>
       </PageHeader>
 
-      <div role="tabpanel" aria-label={ADMIN_TABS.find((item) => item.value === tab)?.label}>
+      <div key={tab} role="tabpanel" aria-label={ADMIN_TABS.find((item) => item.value === tab)?.label} className="animate-fade-in">
         <TabBody
           tab={tab}
           me={profile}
-          sources={{ stats, profiles, resources, papers, folders, rooms, stars, audit, messages, registry }}
+          sources={{ stats, profiles, registry, audit, courses }}
           people={people}
           leaving={leaving}
           onApprove={approve}
           onReject={setRejecting}
           logAdminAction={logAdminAction}
+          refreshAudit={refreshAudit}
         />
       </div>
 
@@ -231,14 +232,9 @@ export function AdminView() {
 type Sources = {
   stats: Source<AdminStats | null>;
   profiles: Source<Profile[]>;
-  resources: Source<ResourceItem[]>;
-  papers: Source<ExamPaper[]>;
-  folders: Source<Folder[]>;
-  rooms: Source<RoomRow[]>;
-  stars: Source<StarRecord[]>;
-  audit: Source<AdminAuditLog[]>;
-  messages: Source<MessageRow[]>;
   registry: Source<RegisteredRollNo[]>;
+  audit: Source<AdminAuditLog[]>;
+  courses: Source<CourseRow[]>;
 };
 
 function TabBody({
@@ -250,6 +246,7 @@ function TabBody({
   onApprove,
   onReject,
   logAdminAction,
+  refreshAudit,
 }: {
   tab: AdminTab;
   me: Profile;
@@ -259,37 +256,24 @@ function TabBody({
   onApprove: (list: Profile[]) => Promise<void>;
   onReject: (person: Profile) => void;
   logAdminAction: LogAction;
+  refreshAudit: () => void;
 }) {
-  const { stats, profiles, resources, papers, folders, rooms, stars, audit, messages, registry } = sources;
+  const { stats, profiles, registry, audit, courses } = sources;
   switch (tab) {
     case "users":
-      return <UsersSection profiles={profiles} me={me} leaving={leaving} onApprove={onApprove} onReject={onReject} logAdminAction={logAdminAction} />;
+      return <UsersSection profiles={profiles} me={me} leaving={leaving} onApprove={onApprove} onReject={onReject} onChanged={refreshAudit} />;
     case "approvals":
       return <PendingSection profiles={profiles} registry={registry} leaving={leaving} onApprove={onApprove} onReject={onReject} logAdminAction={logAdminAction} />;
-    case "moderation":
-      return <ContentSection resources={resources} papers={papers} rooms={rooms} messages={messages} people={people} logAdminAction={logAdminAction} />;
-    case "folders":
-      return <FolderSection folders={folders} resources={resources} papers={papers} me={me} logAdminAction={logAdminAction} />;
-    case "analytics":
-      return <AnalyticsSection profiles={profiles} resources={resources} papers={papers} rooms={rooms} stars={stars} audit={audit} />;
+    case "content":
+      return <ContentSection me={me} courses={courses} logAdminAction={logAdminAction} onRemoved={refreshAudit} />;
+    case "courses":
+      return <CoursesSection courses={courses} logAdminAction={logAdminAction} />;
     case "system":
-      return <SystemSection resources={resources} papers={papers} logAdminAction={logAdminAction} />;
+      return <SystemSection stats={stats} onRepaired={refreshAudit} />;
     case "audit":
       return <AuditSection audit={audit} people={people} />;
     default:
-      return (
-        <OverviewSection
-          stats={stats}
-          profiles={profiles}
-          resources={resources}
-          papers={papers}
-          rooms={rooms}
-          audit={audit}
-          people={people}
-          leaving={leaving}
-          onApprove={onApprove}
-        />
-      );
+      return <OverviewSection stats={stats} profiles={profiles} audit={audit} people={people} leaving={leaving} onApprove={onApprove} />;
   }
 }
 
@@ -301,19 +285,14 @@ function Finding({ waiting, failed }: { waiting: Profile[] | null; failed: boole
   const newest = waiting[0];
   const since = sinceWhen(newest.created_at);
   if (waiting.length === 1) return <>{`${newest.name} is waiting for approval${since ? ` since ${since}` : ""}.`}</>;
-  return <>{`${waiting.length} students are waiting for approval; ${newest.name}${since ? ` since ${since}` : ""}.`}</>;
+  return <>{`${waiting.length} students are waiting for approval; the newest is ${newest.name}${since ? `, since ${since}` : ""}.`}</>;
 }
 
 /** The final layout in grey while the session and the first rows arrive. */
 export function AdminSkeleton() {
   return (
     <div className="@container">
-      <PageHeader
-        title="Admin"
-        finding={<Skeleton className="inline-block h-4 w-72 max-w-full align-middle" />}
-        actions={<span aria-hidden="true" className="block h-[var(--control-height)] w-40 rounded-full bg-[var(--rule)] max-sm:w-full" />}
-        className={HEADER_CLASS}
-      >
+      <PageHeader title="Admin" finding={<Skeleton className="inline-block h-4 w-72 max-w-full align-middle" />} className={HEADER_CLASS}>
         <div aria-hidden="true" className="mt-5 flex h-11 items-center gap-6 overflow-hidden border-b border-[var(--border)]">
           {ADMIN_TABS.map((item) => (
             <Skeleton key={item.value} className="h-3.5 w-16 shrink-0" />

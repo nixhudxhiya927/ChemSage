@@ -460,6 +460,8 @@ export function BondDay({
     const deadlineRows = deadlines.length * 24;
     const height = axisBottom + 16 + deadlineRows;
     const tickX = 34;
+    // Gridlines and the now-line start here, clear of the right-aligned tick labels
+    const gridX = tickX + 8;
     const bondX = 52;
     const textX = 66;
     const hours: number[] = [];
@@ -469,7 +471,7 @@ export function BondDay({
       <svg width={width} height={height} role="img" aria-labelledby={listId} className="block overflow-visible">
         {hours.map((m, i) => (
           <g key={m}>
-            <line x1={tickX + 6} x2={width} y1={Math.round(y(m)) + 0.5} y2={Math.round(y(m)) + 0.5} stroke="var(--rule)" />
+            <line x1={gridX} x2={width} y1={Math.round(y(m)) + 0.5} y2={Math.round(y(m)) + 0.5} stroke="var(--rule)" />
             {i % 2 === 0 ? (
               <text x={tickX} y={y(m) + 4} textAnchor="end" className="fill-[var(--muted)] text-xs tabular">
                 {clockOfMinutes(m)}
@@ -529,8 +531,8 @@ export function BondDay({
         })}
         {clampedNow != null ? (
           <g aria-hidden="true">
-            <line x1={tickX + 4} x2={width} y1={Math.round(y(clampedNow)) + 0.5} y2={Math.round(y(clampedNow)) + 0.5} stroke="var(--accent)" className="[stroke-width:1] dark:[stroke-width:1.5]" />
-            <circle cx={tickX + 4} cy={Math.round(y(clampedNow)) + 0.5} r={3} fill="var(--accent)" />
+            <line x1={gridX} x2={width} y1={Math.round(y(clampedNow)) + 0.5} y2={Math.round(y(clampedNow)) + 0.5} stroke="var(--accent)" className="[stroke-width:1] dark:[stroke-width:1.5]" />
+            <circle cx={gridX + 3} cy={Math.round(y(clampedNow)) + 0.5} r={3} fill="var(--accent)" />
             <text x={width} y={y(clampedNow) - 6} textAnchor="end" className="fill-[var(--accent)] text-xs font-medium tabular">
               {clockOfMinutes(now as number)}
             </text>

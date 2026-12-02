@@ -1,27 +1,25 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import "katex/dist/katex.min.css";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { Toaster } from "@/components/ui/Toaster";
 
-// Instrument Sans and Instrument Serif load from the local files in ./fonts through the
-// @font-face rules in globals.css, so their family names stay exactly as published.
+// Text is set in the platform's own UI font (see --font in app-kit.css), so nothing loads.
 
 export const metadata: Metadata = {
   title: {
-    default: "ChemSAGE, IIT Madras Chemistry workspace",
+    default: "ChemSAGE: past papers and notes for IIT Madras Chemistry",
     template: "%s, ChemSAGE",
   },
   description:
-    "Notes, past papers, the batch timetable, deadlines and study circles for IIT Madras Chemistry students, private to the department.",
+    "Past papers and notes, filed by semester and course, plus the class timetable and a directory of the department. Private to IIT Madras Chemistry.",
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f1f1ef" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
   ],
 };
 

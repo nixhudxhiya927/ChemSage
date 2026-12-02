@@ -5,12 +5,12 @@ import { toast } from "sonner";
 import { FieldError, Input, Label, Textarea } from "@/components/ui/Input";
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
-import { SaveBar, SettingsSection, SettingsStack } from "./parts";
+import { SaveBar, SettingsSection } from "./parts";
 
-const BIO_MAX = 255;
+const BIO_MAX = 280;
 
 /**
- * Personal: the name classmates see and a short bio, saved together by one Save changes.
+ * Name and bio: what classmates see at the top of your profile, saved by one Save changes.
  * Admins also edit their batch here; for everyone else the database keeps the batch fixed,
  * so it shows as locked text under Academic.
  */
@@ -60,8 +60,7 @@ export default function PersonalTab({ profile, onSaved }: { profile: Profile; on
   };
 
   return (
-    <SettingsStack>
-      <SettingsSection
+    <SettingsSection
         title={isAdmin ? "Name, batch and bio" : "Name and bio"}
         summary={`${profile.name}; ${storedBio ? `a bio of ${storedBio.length} characters` : "no bio yet"}.`}
       >
@@ -109,7 +108,7 @@ export default function PersonalTab({ profile, onSaved }: { profile: Profile; on
                 value={bio}
                 rows={4}
                 maxLength={BIO_MAX}
-                placeholder="A line or two: your year, your labs, what you study."
+                placeholder="A line or two: your year, your lab, what you are working on."
                 aria-describedby={`${bioId}-count`}
                 onChange={(e) => setBio(e.target.value)}
               />
@@ -120,7 +119,6 @@ export default function PersonalTab({ profile, onSaved }: { profile: Profile; on
           </div>
           <SaveBar dirty={dirty} saving={saving} error={saveError} />
         </form>
-      </SettingsSection>
-    </SettingsStack>
+    </SettingsSection>
   );
 }

@@ -142,7 +142,7 @@ export default function NotificationsPage() {
     const byKind = new Map<NotificationKind, number>();
     let unread = 0;
     for (const row of inView) {
-      if (!row.is_read) unread += 1;
+      if (!row.read) unread += 1;
       const kind = notificationKind(row.type);
       byKind.set(kind, (byKind.get(kind) ?? 0) + 1);
     }
@@ -164,7 +164,7 @@ export default function NotificationsPage() {
 
   // Collapsing rows stay in the list until the Undo window closes, so they can fold away and back
   const matches = useCallback(
-    (row: NotificationRowData) => (filter === "all" ? true : filter === "unread" ? !row.is_read : notificationKind(row.type) === filter),
+    (row: NotificationRowData) => (filter === "all" ? true : filter === "unread" ? !row.read : notificationKind(row.type) === filter),
     [filter],
   );
   const groups = useMemo(
@@ -178,14 +178,14 @@ export default function NotificationsPage() {
   /* ─── Actions ───────────────────────────────────────────────────────────── */
 
   const setRead = useCallback((ids: string[], isRead: boolean) => {
-    setRows((prev) => prev.map((row) => (ids.includes(row.id) ? { ...row, is_read: isRead } : row)));
+    setRows((prev) => prev.map((row) => (ids.includes(row.id) ? { ...row, read: isRead } : row)));
   }, []);
 
   const markRead = useCallback(
     async (id: string) => {
       if (filter === "unread") focusPast(id);
       setRead([id], true);
-      const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+      const { error } = await supabase.from("notifications").update({ read: true }).eq("id", id);
       if (error) {
         setRead([id], false);
         toast.error("Couldn't mark it read.");
@@ -195,10 +195,10 @@ export default function NotificationsPage() {
   );
 
   const markAllRead = useCallback(async () => {
-    const ids = inView.filter((row) => !row.is_read).map((row) => row.id);
+    const ids = inView.filter((row) => !row.read).map((row) => row.id);
     if (!ids.length) return;
     setRead(ids, true);
-    const { error } = await supabase.from("notifications").update({ is_read: true }).in("id", ids);
+    const { error } = await supabase.from("notifications").update({ read: true }).in("id", ids);
     if (error) {
       setRead(ids, false);
       toast.error("Couldn't mark them read.");
@@ -210,7 +210,7 @@ export default function NotificationsPage() {
         label: "Undo",
         onClick: () => {
           setRead(ids, false);
-          void supabase.from("notifications").update({ is_read: false }).in("id", ids);
+          void supabase.from("notifications").update({ read: false }).in("id", ids);
         },
       },
     });
@@ -259,7 +259,7 @@ export default function NotificationsPage() {
   const dismiss = useCallback((id: string) => removeLater([id], "Dismissed."), [removeLater]);
 
   const clearRead = useCallback(() => {
-    const ids = inView.filter((row) => row.is_read).map((row) => row.id);
+    const ids = inView.filter((row) => row.read).map((row) => row.id);
     removeLater(ids, `Cleared ${plural(ids.length, "read notification")}.`);
   }, [inView, removeLater]);
 
@@ -362,7 +362,7 @@ export default function NotificationsPage() {
                       arrived={arrived.has(n.id)}
                       leaving={hidden.has(n.id)}
                       onOpen={() => {
-                        if (!n.is_read) void markRead(n.id);
+                        if (!n.read) void markRead(n.id);
                       }}
                       onMarkRead={() => void markRead(n.id)}
                       onDismiss={() => dismiss(n.id)}

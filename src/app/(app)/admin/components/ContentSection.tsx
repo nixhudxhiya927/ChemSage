@@ -1,565 +1,537 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Avatar } from "@/components/ui/Avatar";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/Feedback";
-import { Select } from "@/components/ui/Input";
-import { Missing } from "@/components/ui/Kit";
-import { ConfirmDialog } from "@/components/ui/Modal";
-import { categoryLabel } from "@/lib/labels";
+import { EmptyState, ErrorBlock } from "@/components/ui/Feedback";
+import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/Input";
+import { Missing, Segmented } from "@/components/ui/Kit";
+import { ConfirmDialog, Modal } from "@/components/ui/Modal";
+import {
+  EXAM_TYPES,
+  FAMILY_LABEL,
+  NOTE_CATEGORIES,
+  SEMESTERS,
+  categoryLabel,
+  courseLabel,
+  downloadsLabel,
+  fileFamily,
+  itemName,
+  searchPattern,
+  semesterLabel,
+  storageLocation,
+  type LibraryKind,
+} from "@/lib/library";
 import { supabase } from "@/lib/supabase";
-import type { ExamPaper, MessageRow, Profile, ResourceItem } from "@/lib/types";
-import { cn, formatBytes, timeAgo, timeShort } from "@/lib/utils";
-import { int, isDirectRoom, plural, type LogAction, type RoomRow, type Source } from "./adminData";
-import { BlockHead, Collapse, RulesSkeleton, SearchField, SourceError } from "./shared";
+import type { ExamPaper, Profile, ResourceItem } from "@/lib/types";
+import { cn, formatBytes, timeShort } from "@/lib/utils";
+import { int, plural, type CourseRow, type LogAction, type Source } from "./adminData";
+import { BlockHead, RowMenu, RulesSkeleton, SearchField } from "./shared";
+
+type KindFilter = "all" | LibraryKind;
+type SortKey = "newest" | "downloads" | "size";
+
+type Entry = { kind: "paper"; item: ExamPaper } | { kind: "note"; item: ResourceItem };
+
+const COLUMNS = "*, uploader:profiles!uploaded_by(id, name, roll_no)";
+const STEP = 50;
+
+const KIND_OPTIONS: Array<{ value: KindFilter; label: string }> = [
+  { value: "all", label: "Everything" },
+  { value: "paper", label: "Past papers" },
+  { value: "note", label: "Vault files" },
+];
 
 interface ContentProps {
-  resources: Source<ResourceItem[]>;
-  papers: Source<ExamPaper[]>;
-  rooms: Source<RoomRow[]>;
-  messages: Source<MessageRow[]>;
-  people: Map<string, Profile>;
+  me: Profile;
+  courses: Source<CourseRow[]>;
   logAdminAction: LogAction;
+  /** The database logs removals of other people's uploads; this reloads the audit log */
+  onRemoved: () => void;
 }
-
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const settle = () => new Promise((resolve) => window.setTimeout(resolve, reducedMotion() ? 0 : 180));
 
 /**
- * Moderation: what needs removing? The latest messages across circles and the Global Hub
- * (never direct chats), then every Vault file and past paper with the trash and restore flow.
+ * Content: every past paper and Vault file in one list. Search reads the same `search` column
+ * the libraries use. Edit corrects the filing (title, course, semester, type); Remove deletes
+ * the file from storage and the row, and the uploader is told by a notification.
  */
-export default function ContentSection({ resources, papers, rooms, messages, people, logAdminAction }: ContentProps) {
-  return (
-    <div className="flex flex-col gap-10">
-      <MessageModeration messages={messages} rooms={rooms} people={people} logAdminAction={logAdminAction} />
-      <FileModeration resources={resources} papers={papers} people={people} logAdminAction={logAdminAction} />
-    </div>
-  );
-}
+export default function ContentSection({ me, courses, logAdminAction, onRemoved }: ContentProps) {
+  const [query, setQuery] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [kind, setKindState] = useState<KindFilter>("all");
+  const [semester, setSemesterState] = useState("all");
+  const [sort, setSortState] = useState<SortKey>("newest");
+  const [limit, setLimit] = useState(STEP);
+  const [state, setState] = useState<{ rows: Entry[] | null; error: boolean; more: boolean }>({ rows: null, error: false, more: false });
+  const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState<Entry | null>(null);
+  const [removing, setRemoving] = useState<Entry | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
 
-/* ═══ Messages ═══════════════════════════════════════════════════════════════ */
+  // A new filter or order starts from the first page
+  const setKind = (value: KindFilter) => {
+    setKindState(value);
+    setLimit(STEP);
+  };
+  const setSemester = (value: string) => {
+    setSemesterState(value);
+    setLimit(STEP);
+  };
+  const setSort = (value: SortKey) => {
+    setSortState(value);
+    setLimit(STEP);
+  };
 
-const PAGE = 20;
+  useEffect(() => {
+    // A new search starts from the first page
+    const timer = window.setTimeout(() => {
+      setDebounced(query.trim());
+      setLimit(STEP);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
-function MessageModeration({
-  messages,
-  rooms,
-  people,
-  logAdminAction,
-}: {
-  messages: Source<MessageRow[]>;
-  rooms: Source<RoomRow[]>;
-  people: Map<string, Profile>;
-  logAdminAction: LogAction;
-}) {
-  const [room, setRoom] = useState("all");
-  const [shown, setShown] = useState(PAGE);
-  const [deleting, setDeleting] = useState<MessageRow | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [leaving, setLeaving] = useState<string | null>(null);
-  const setMessages = messages.set;
+  useEffect(() => {
+    let alive = true;
+    const order = sort === "downloads" ? "download_count" : sort === "size" ? "file_size" : "created_at";
+    const run = async (table: "exam_papers" | "resources") => {
+      let request = supabase.from(table).select(COLUMNS).order(order, { ascending: false, nullsFirst: false }).limit(limit + 1);
+      if (debounced.length >= 2) request = request.ilike("search", searchPattern(debounced));
+      if (semester !== "all") request = request.eq("semester", Number(semester));
+      const { data, error } = await request;
+      if (error) throw new Error(error.message);
+      return (data ?? []) as unknown[];
+    };
+    (async () => {
+      try {
+        const [papers, notes] = await Promise.all([
+          kind === "note" ? Promise.resolve([]) : run("exam_papers"),
+          kind === "paper" ? Promise.resolve([]) : run("resources"),
+        ]);
+        const merged: Entry[] = [
+          ...papers.map((item) => ({ kind: "paper" as const, item: item as ExamPaper })),
+          ...notes.map((item) => ({ kind: "note" as const, item: item as ResourceItem })),
+        ].sort((a, b) => {
+          if (sort === "downloads") return (b.item.download_count ?? 0) - (a.item.download_count ?? 0);
+          if (sort === "size") return (b.item.file_size ?? 0) - (a.item.file_size ?? 0);
+          return b.item.created_at.localeCompare(a.item.created_at);
+        });
+        if (alive) setState({ rows: merged.slice(0, limit), error: false, more: papers.length > limit || notes.length > limit || merged.length > limit });
+      } catch {
+        if (alive) setState((current) => ({ ...current, error: true }));
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [debounced, kind, semester, sort, limit, attempt]);
 
-  const roomById = useMemo(() => new Map((rooms.data ?? []).map((row) => [row.id, row])), [rooms.data]);
-  /* Only rooms we know are not direct chats: a message in an unknown room is never shown. */
-  const channels = useMemo(() => (rooms.data ?? []).filter((row) => !isDirectRoom(row)).sort((a, b) => (a.id === "global" ? -1 : b.id === "global" ? 1 : a.name.localeCompare(b.name))), [rooms.data]);
+  const courseNames = useMemo(() => new Map((courses.data ?? []).map((course) => [course.code, course])), [courses.data]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const rows = state.rows;
+  const filtered = debounced !== "" || kind !== "all" || semester !== "all";
 
-  const rows = useMemo(() => {
-    if (!messages.data || !rooms.data) return null;
-    return messages.data
-      .filter((message) => {
-        const where = roomById.get(message.room_id);
-        if (!where || isDirectRoom(where)) return false;
-        return room === "all" || message.room_id === room;
-      })
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [messages.data, rooms.data, roomById, room]);
-
-  const senderOf = (message: MessageRow) => (message.is_anon ? "Anonymous" : people.get(message.sender_id)?.name ?? "A former member");
-  const roomOf = (message: MessageRow) => roomById.get(message.room_id)?.name ?? "a circle";
-
-  const confirmDelete = async () => {
-    const message = deleting;
-    if (!message) return;
-    setBusy(true);
-    const { error } = await supabase.from("messages").delete().eq("id", message.id);
-    setBusy(false);
+  const remove = async () => {
+    const entry = removing;
+    if (!entry) return;
+    setRemoveBusy(true);
+    const name = itemName(entry.kind, entry.item);
+    const location = storageLocation(entry.item.file_url);
+    if (location) {
+      const { error: storageError } = await supabase.storage.from(location.bucket).remove([location.path]);
+      if (storageError) toast.warning("The file stayed in storage.", { description: storageError.message });
+    }
+    const table = entry.kind === "paper" ? "exam_papers" : "resources";
+    const { error } = await supabase.from(table).delete().eq("id", entry.item.id);
+    setRemoveBusy(false);
     if (error) {
-      toast.error("Couldn't delete the message.", { description: error.message });
+      toast.error(`Couldn't remove ${name}.`, { description: error.message });
       return;
     }
-    const sender = senderOf(message);
-    const where = roomOf(message);
-    setDeleting(null);
-    setLeaving(message.id);
-    await settle();
-    setLeaving(null);
-    setMessages((current) => current.filter((candidate) => candidate.id !== message.id));
-    toast(`Deleted the message from ${sender}.`);
-    await logAdminAction("delete_message", "message", message.id, {
-      sender: message.is_anon ? "" : sender,
-      room: where,
-      excerpt: message.content.slice(0, 120),
-    });
-  };
-
-  const failed = messages.error || rooms.error;
-  const retry = () => {
-    if (messages.error) messages.retry();
-    if (rooms.error) rooms.retry();
-  };
-
-  return (
-    <section aria-labelledby="admin-messages">
-      <BlockHead
-        title="Messages"
-        id="admin-messages"
-        meta={rows ? (rows.length ? `Latest ${int(Math.min(shown, rows.length))} of ${int(rows.length)}` : undefined) : undefined}
-      >
-        <Select
-          value={room}
-          onChange={(event) => {
-            setRoom(event.target.value);
-            setShown(PAGE);
-          }}
-          aria-label="Room"
-          wrapperClassName="w-56 max-w-full"
-          disabled={!rooms.data}
-        >
-          <option value="all">Circles and the Global Hub</option>
-          {channels.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.name}
-            </option>
-          ))}
-        </Select>
-      </BlockHead>
-
-      {failed ? (
-        <SourceError
-          source={{ error: true, loading: false, updatedAt: messages.updatedAt, retry }}
-          what={messages.error ? "messages" : "circles"}
-          className="mb-3"
-        />
-      ) : null}
-
-      {!rows && !failed ? <RulesSkeleton count={4} label="Loading messages" /> : null}
-
-      {rows && !rows.length ? (
-        room === "all" ? (
-          <EmptyState title="No messages in circles or the Global Hub yet." />
-        ) : (
-          <EmptyState
-            title="No messages in this room."
-            action={
-              <Button variant="secondary" size="sm" onClick={() => setRoom("all")}>
-                Every room
-              </Button>
-            }
-          />
-        )
-      ) : null}
-
-      {rows && rows.length ? (
-        <>
-          <ul className="border-t border-[var(--border)]" aria-label="Messages">
-            {rows.slice(0, shown).map((message) => {
-              const sender = senderOf(message);
-              return (
-                <li key={message.id}>
-                  <Collapse open={leaving !== message.id} gap={false}>
-                    <div className="flex items-start gap-3 border-b border-[var(--rule)] py-3">
-                      <Avatar name={sender} size={32} className="mt-0.5" />
-                      <div className="min-w-0 flex-1">
-                        <p className="flex items-baseline justify-between gap-3">
-                          <span className="min-w-0 truncate text-sm">
-                            <span className="font-medium text-[var(--text)]">{sender}</span>
-                            <span className="text-[var(--muted)]"> in {roomOf(message)}</span>
-                          </span>
-                          <time
-                            dateTime={message.created_at}
-                            title={new Date(message.created_at).toLocaleString("en-GB")}
-                            className="shrink-0 text-xs text-[var(--muted)] tabular"
-                          >
-                            {timeShort(message.created_at)}
-                          </time>
-                        </p>
-                        <p className="text-body mt-0.5 line-clamp-2 break-words">{message.content}</p>
-                      </div>
-                      <Button
-                        variant="danger-ghost"
-                        size="sm"
-                        onClick={() => setDeleting(message)}
-                        aria-label={`Delete the message from ${sender} in ${roomOf(message)}`}
-                        className="-my-1.5 shrink-0"
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </Collapse>
-                </li>
-              );
-            })}
-          </ul>
-          {rows.length > shown ? (
-            <Button variant="secondary" size="sm" onClick={() => setShown((count) => count + PAGE)} className="mt-3">
-              {`Show ${int(Math.min(PAGE, rows.length - shown))} more`}
-            </Button>
-          ) : null}
-        </>
-      ) : null}
-
-      <ConfirmDialog
-        open={deleting !== null}
-        onClose={() => (busy ? undefined : setDeleting(null))}
-        onConfirm={() => void confirmDelete()}
-        loading={busy}
-        title={deleting ? `Delete this message from ${senderOf(deleting)} in ${roomOf(deleting)}?` : "Delete message"}
-        description={deleting ? `"${excerpt(deleting.content)}" is removed for everyone in the room. This can't be undone.` : ""}
-        confirmLabel="Delete"
-      />
-    </section>
-  );
-}
-
-function excerpt(text: string, length = 90) {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > length ? `${flat.slice(0, length).trimEnd()}...` : flat;
-}
-
-/* ═══ Files and papers ═══════════════════════════════════════════════════════ */
-
-type Kind = "resource" | "paper";
-type ContentRow = {
-  id: string;
-  kind: Kind;
-  title: string;
-  detail: string;
-  status: "active" | "deleted";
-  size: number;
-  downloads: number;
-  uploadedBy: string;
-  createdAt: string;
-};
-
-type TypeFilter = "all" | Kind;
-type StatusFilter = "all" | "active" | "deleted";
-
-function paperTitle(paper: ExamPaper) {
-  return [paper.course_code, paper.exam_type, paper.year].filter(Boolean).join(" ") || paper.subject;
-}
-
-function FileModeration({
-  resources,
-  papers,
-  people,
-  logAdminAction,
-}: {
-  resources: Source<ResourceItem[]>;
-  papers: Source<ExamPaper[]>;
-  people: Map<string, Profile>;
-  logAdminAction: LogAction;
-}) {
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState<TypeFilter>("all");
-  const [status, setStatus] = useState<StatusFilter>("all");
-  const [pending, setPending] = useState<{ row: ContentRow; mode: "trash" | "purge" } | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [leaving, setLeaving] = useState<string | null>(null);
-
-  const all = useMemo<ContentRow[] | null>(() => {
-    if (!resources.data || !papers.data) return null;
-    const files: ContentRow[] = resources.data.map((item) => ({
-      id: item.id,
-      kind: "resource",
-      title: item.title,
-      detail: [item.course_code, categoryLabel(item.category)].filter(Boolean).join(", "),
-      status: item.status === "deleted" ? "deleted" : "active",
-      size: Number(item.file_size) || 0,
-      downloads: item.download_count ?? 0,
-      uploadedBy: item.uploaded_by,
-      createdAt: item.created_at,
-    }));
-    const exams: ContentRow[] = papers.data.map((item) => ({
-      id: item.id,
-      kind: "paper",
-      title: paperTitle(item),
-      detail: [item.subject, item.semester ? `semester ${item.semester}` : ""].filter(Boolean).join(", "),
-      status: item.status === "deleted" ? "deleted" : "active",
-      size: Number(item.file_size) || 0,
-      downloads: item.download_count ?? 0,
-      uploadedBy: item.uploaded_by,
-      createdAt: item.created_at,
-    }));
-    return [...files, ...exams].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [resources.data, papers.data]);
-
-  const rows = useMemo(() => {
-    if (!all) return null;
-    const query = search.trim().toLowerCase();
-    return all.filter((row) => {
-      if (type !== "all" && row.kind !== type) return false;
-      if (status !== "all" && row.status !== status) return false;
-      if (!query) return true;
-      return row.title.toLowerCase().includes(query) || row.detail.toLowerCase().includes(query);
-    });
-  }, [all, search, type, status]);
-
-  const trashCount = all?.filter((row) => row.status === "deleted").length ?? 0;
-  const filtered = search.trim() !== "" || type !== "all" || status !== "all";
-
-  const tableOf = (kind: Kind) => (kind === "resource" ? "resources" : "exam_papers");
-  const nameOf = (kind: Kind) => (kind === "resource" ? "file" : "paper");
-
-  const patch = (row: ContentRow, next: "active" | "deleted" | null) => {
-    const apply = <T extends { id: string; status?: "active" | "deleted" }>(list: T[]) =>
-      next === null ? list.filter((item) => item.id !== row.id) : list.map((item) => (item.id === row.id ? { ...item, status: next } : item));
-    if (row.kind === "resource") resources.set(apply);
-    else papers.set(apply);
-  };
-
-  const setStatusOf = async (row: ContentRow, next: "active" | "deleted") => {
-    setBusyId(row.id);
-    const { error } = await supabase.from(tableOf(row.kind)).update({ status: next }).eq("id", row.id);
-    setBusyId(null);
-    if (error) {
-      toast.error(`Couldn't ${next === "deleted" ? "delete" : "restore"} ${row.title}.`, { description: error.message });
-      return false;
+    setState((current) => ({ ...current, rows: current.rows?.filter((row) => row.item.id !== entry.item.id) ?? null }));
+    setRemoving(null);
+    if (entry.item.uploaded_by === me.id) {
+      // The database only logs removals of someone else's upload
+      await logAdminAction("delete_content", table, entry.item.id, { title: entry.item.title });
+      toast.success(`Removed ${name}.`);
+    } else {
+      toast.success(`Removed ${name}. ${entry.item.uploader?.name ?? "The uploader"} has been told.`);
+      onRemoved();
     }
-    patch(row, next);
-    toast(next === "deleted" ? `Moved ${row.title} to the trash.` : `Restored ${row.title}.`);
-    await logAdminAction(next === "deleted" ? "trash_content" : "restore_content", row.kind, row.id, { title: row.title });
-    return true;
-  };
-
-  const purge = async (row: ContentRow) => {
-    setBusyId(row.id);
-    const { error } = await supabase.from(tableOf(row.kind)).delete().eq("id", row.id);
-    setBusyId(null);
-    if (error) {
-      toast.error(`Couldn't delete ${row.title}.`, { description: error.message });
-      return false;
-    }
-    setLeaving(row.id);
-    await settle();
-    setLeaving(null);
-    patch(row, null);
-    toast(`Deleted ${row.title} for good.`);
-    await logAdminAction("delete_content", row.kind, row.id, { title: row.title });
-    return true;
-  };
-
-  const confirm = async () => {
-    if (!pending) return;
-    const done = pending.mode === "trash" ? await setStatusOf(pending.row, "deleted") : await purge(pending.row);
-    if (done) setPending(null);
-  };
-
-  const clear = () => {
-    setSearch("");
-    setType("all");
-    setStatus("all");
-  };
-
-  const uploader = (row: ContentRow) => people.get(row.uploadedBy)?.name;
-
-  const actions = (row: ContentRow, compact?: boolean) => {
-    const busy = busyId === row.id || leaving === row.id;
-    const variant = compact ? "text" : undefined;
-    if (row.status === "deleted") {
-      return (
-        <span className={cn("flex items-center justify-end", compact ? "gap-5" : "gap-1")}>
-          <Button variant={variant ?? "secondary"} size="sm" onClick={() => void setStatusOf(row, "active")} disabled={busy} aria-label={`Restore ${row.title}`}>
-            Restore
-          </Button>
-          <Button
-            variant={variant ?? "danger-ghost"}
-            size="sm"
-            onClick={() => setPending({ row, mode: "purge" })}
-            disabled={busy}
-            aria-label={`Delete ${row.title} for good`}
-            className={compact ? "text-[var(--negative)]" : undefined}
-          >
-            Delete for good
-          </Button>
-        </span>
-      );
-    }
-    return (
-      <Button
-        variant={variant ?? "danger-ghost"}
-        size="sm"
-        onClick={() => setPending({ row, mode: "trash" })}
-        disabled={busy}
-        aria-label={`Delete ${row.title}`}
-        className={compact ? "text-[var(--negative)]" : undefined}
-      >
-        Delete
-      </Button>
-    );
   };
 
   return (
     <section aria-labelledby="admin-content">
-      <BlockHead
-        title="Files and papers"
-        id="admin-content"
-        meta={all ? [plural(all.length - trashCount, "live file"), trashCount ? `${int(trashCount)} in the trash` : ""].filter(Boolean).join(", ") : undefined}
-      />
+      <BlockHead title="Content" id="admin-content" meta={rows ? `${int(rows.length)}${state.more ? "+" : ""} shown` : undefined} />
 
-      <div className="mb-3 grid grid-cols-2 gap-2 @min-[640px]:flex @min-[640px]:flex-wrap @min-[640px]:items-center">
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          label="Search files and papers"
-          placeholder="Title, course or subject"
-          className="col-span-2 @min-[640px]:w-72 @min-[640px]:flex-none"
-        />
-        <Select value={type} onChange={(event) => setType(event.target.value as TypeFilter)} aria-label="Type" wrapperClassName="@min-[640px]:w-44">
-          <option value="all">Files and papers</option>
-          <option value="resource">Vault files</option>
-          <option value="paper">Past papers</option>
-        </Select>
-        <Select value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)} aria-label="Status" wrapperClassName="@min-[640px]:w-44">
-          <option value="all">Live and trash</option>
-          <option value="active">Live</option>
-          <option value="deleted">In the trash</option>
-        </Select>
+      <div className="mb-4 flex flex-col gap-2 @min-[760px]:flex-row @min-[760px]:flex-wrap @min-[760px]:items-center">
+        <SearchField value={query} onChange={setQuery} label="Search content" placeholder="Title, course code, faculty" className="@min-[760px]:w-80 @min-[760px]:flex-none" />
+        <Segmented options={KIND_OPTIONS} value={kind} onChange={setKind} label="Kind" />
+        <div className="grid grid-cols-2 gap-2 @min-[760px]:ml-auto @min-[760px]:flex">
+          <Select value={semester} onChange={(event) => setSemester(event.target.value)} aria-label="Semester" wrapperClassName="@min-[760px]:w-40">
+            <option value="all">Every semester</option>
+            {SEMESTERS.map((value) => (
+              <option key={value} value={String(value)}>
+                {semesterLabel(value)}
+              </option>
+            ))}
+          </Select>
+          <Select value={sort} onChange={(event) => setSort(event.target.value as SortKey)} aria-label="Sort by" wrapperClassName="@min-[760px]:w-48">
+            <option value="newest">Newest first</option>
+            <option value="downloads">Most downloaded</option>
+            <option value="size">Largest first</option>
+          </Select>
+        </div>
       </div>
 
-      {resources.error || papers.error ? (
-        <SourceError
-          source={{
-            error: true,
-            loading: false,
-            updatedAt: resources.updatedAt ?? papers.updatedAt,
-            retry: () => {
-              if (resources.error) resources.retry();
-              if (papers.error) papers.retry();
-            },
-          }}
-          what={resources.error && papers.error ? "files and papers" : resources.error ? "Vault files" : "past papers"}
-          className="mb-3"
-        />
-      ) : null}
-
-      {!rows && !resources.error && !papers.error ? <RulesSkeleton count={5} label="Loading files and papers" disc={false} /> : null}
+      {state.error ? <ErrorBlock what="content" onRetry={retry} className="mb-3 min-h-11" /> : null}
+      {!rows && !state.error ? <RulesSkeleton count={6} label="Loading content" disc={false} /> : null}
 
       {rows && !rows.length ? (
         filtered ? (
           <EmptyState
-            title={status === "deleted" && !search.trim() ? "The trash is empty." : "Nothing matches these filters."}
+            title={debounced ? `Nothing matches "${debounced}".` : "Nothing matches these filters."}
             action={
-              <Button variant="secondary" size="sm" onClick={clear}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setKind("all");
+                  setSemester("all");
+                }}
+              >
                 Clear filters
               </Button>
             }
           />
         ) : (
-          <EmptyState title="No files or papers yet." />
+          <EmptyState title="Nothing has been uploaded yet." />
         )
       ) : null}
 
       {rows && rows.length ? (
         <>
-          <div className="hidden @min-[640px]:block">
+          <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Title</th>
-                  <th scope="col" className="hidden @min-[900px]:table-cell">
+                  <th scope="col">File</th>
+                  <th scope="col" className="hidden @min-[760px]:table-cell">
                     Uploaded by
+                  </th>
+                  <th scope="col" className="n hidden @min-[640px]:table-cell">
+                    Downloads
                   </th>
                   <th scope="col" className="n hidden @min-[900px]:table-cell">
                     Size
                   </th>
                   <th scope="col" className="n">
-                    Downloads
-                  </th>
-                  <th scope="col" className="n">
                     Added
                   </th>
-                  <th scope="col" className="n">
+                  <th scope="col" className="w-14">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((row) => {
-                  const busy = busyId === row.id;
-                  return (
-                    <tr
-                      key={`${row.kind}-${row.id}`}
-                      aria-busy={busy || undefined}
-                      className={cn("transition-opacity duration-[var(--t-ui)] ease-[var(--ease-out)]", leaving === row.id && "opacity-0", busy && "opacity-50")}
-                    >
-                      <td className="w-full max-w-0 py-0">
-                        <span className="flex min-h-[var(--row-height)] flex-col justify-center">
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span className={cn("truncate text-sm font-medium", row.status === "deleted" ? "text-[var(--muted)]" : "text-[var(--text)]")}>{row.title}</span>
-                            {row.status === "deleted" ? <Badge>In the trash</Badge> : null}
-                          </span>
-                          <span className="block truncate text-xs text-[var(--muted)]">
-                            {[row.kind === "resource" ? "Vault" : "Past papers", row.detail].filter(Boolean).join(", ")}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="hidden truncate text-[var(--muted)] @min-[900px]:table-cell">{uploader(row) ?? <Missing label="Unknown" />}</td>
-                      <td className="n hidden whitespace-nowrap tabular text-[var(--text)] @min-[900px]:table-cell">
-                        {row.size ? formatBytes(row.size) : <Missing label="No size" />}
-                      </td>
-                      <td className="n tabular text-[var(--text)]">{int(row.downloads)}</td>
-                      <td className="n whitespace-nowrap text-[var(--muted)]">
-                        <time dateTime={row.createdAt}>{timeAgo(row.createdAt)}</time>
-                      </td>
-                      <td className="n py-0">{actions(row)}</td>
-                    </tr>
-                  );
-                })}
+              <tbody className="stagger">
+                {rows.map((entry) => (
+                  <ContentRow
+                    key={`${entry.kind}-${entry.item.id}`}
+                    entry={entry}
+                    course={entry.item.course_code ? courseNames.get(entry.item.course_code) : undefined}
+                    onEdit={() => setEditing(entry)}
+                    onRemove={() => setRemoving(entry)}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
-
-          <ul className="border-t border-[var(--border)] @min-[640px]:hidden" aria-label="Files and papers">
-            {rows.map((row) => (
-              <li key={`${row.kind}-${row.id}`}>
-                <Collapse open={leaving !== row.id} gap={false}>
-                  <div className={cn("border-b border-[var(--rule)] pt-3", busyId === row.id && "opacity-50")}>
-                    <p className="flex items-baseline justify-between gap-3 text-sm">
-                      <span className={cn("truncate font-medium", row.status === "deleted" ? "text-[var(--muted)]" : "text-[var(--text)]")}>{row.title}</span>
-                      <span className="shrink-0 tabular text-[var(--text)]">{int(row.downloads)}</span>
-                    </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--muted)]">
-                      <span>{[row.kind === "resource" ? "Vault" : "Past papers", row.size ? formatBytes(row.size) : "", timeAgo(row.createdAt)].filter(Boolean).join(", ")}</span>
-                      {row.status === "deleted" ? <Badge>In the trash</Badge> : null}
-                    </p>
-                    <div className="-mt-0.5 flex justify-start">{actions(row, true)}</div>
-                  </div>
-                </Collapse>
-              </li>
-            ))}
-          </ul>
+          {state.more ? (
+            <Button variant="secondary" size="sm" onClick={() => setLimit((current) => current + STEP)} className="mt-4">
+              Show more
+            </Button>
+          ) : null}
         </>
       ) : null}
 
+      <EditDialog
+        entry={editing}
+        courses={courses.data ?? []}
+        onClose={() => setEditing(null)}
+        onSaved={(next) => {
+          setState((current) => ({ ...current, rows: current.rows?.map((row) => (row.item.id === next.item.id ? next : row)) ?? null }));
+          void logAdminAction("edit_content", next.kind === "paper" ? "exam_papers" : "resources", next.item.id, { title: next.item.title });
+        }}
+      />
+
       <ConfirmDialog
-        open={pending !== null}
-        onClose={() => (busyId ? undefined : setPending(null))}
-        onConfirm={() => void confirm()}
-        loading={pending !== null && busyId === pending.row.id}
-        title={pending ? (pending.mode === "trash" ? `Delete ${pending.row.title}?` : `Delete ${pending.row.title} for good?`) : "Delete"}
+        open={removing !== null}
+        onClose={() => (removeBusy ? undefined : setRemoving(null))}
+        onConfirm={() => void remove()}
+        loading={removeBusy}
+        title={removing ? `Remove ${itemName(removing.kind, removing.item)}?` : "Remove"}
         description={
-          pending
-            ? pending.mode === "trash"
-              ? `The ${nameOf(pending.row.kind)} moves to the trash and disappears for students. You can restore it here.`
-              : `The ${nameOf(pending.row.kind)}, its comments and its stars are removed. This can't be undone.`
+          removing
+            ? `The file is deleted from storage and disappears from ${removing.kind === "paper" ? "Past Papers" : "the Resource Vault"} for everyone${
+                removing.item.uploaded_by !== me.id ? `. ${removing.item.uploader?.name ?? "The uploader"} gets a notification saying an admin removed it` : ""
+              }. This can't be undone.`
             : ""
         }
-        confirmLabel={pending?.mode === "purge" ? "Delete for good" : "Delete"}
+        confirmLabel="Remove"
       />
     </section>
+  );
+}
+
+/* ─── One row ──────────────────────────────────────────────────────────────── */
+
+function ContentRow({ entry, course, onEdit, onRemove }: { entry: Entry; course?: CourseRow; onEdit: () => void; onRemove: () => void }) {
+  const { kind, item } = entry;
+  const family = fileFamily(item.file_type, item.file_url);
+  const meta =
+    kind === "paper"
+      ? [entry.item.exam_type, entry.item.year, course ? courseLabel(course) : entry.item.course_code, semesterLabel(item.semester, true)]
+      : [categoryLabel(entry.item.category), course ? courseLabel(course) : entry.item.course_code, semesterLabel(item.semester, true)];
+  return (
+    <tr>
+      <td>
+        <span className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex h-8 min-w-11 shrink-0 items-center justify-center rounded-[var(--radius-sm)] px-1.5 text-[10px] font-semibold uppercase tracking-wide",
+              kind === "paper" ? "bg-[var(--pill-accent-bg)] text-[var(--pill-accent-ink)]" : "bg-[var(--pill-neutral-bg)] text-[var(--pill-neutral-ink)]",
+            )}
+          >
+            {kind === "paper" ? "Paper" : FAMILY_LABEL[family]}
+          </span>
+          <span className="min-w-0">
+            <a
+              href={item.file_url}
+              target="_blank"
+              rel="noreferrer"
+              className="block max-w-[28rem] truncate text-sm font-medium text-[var(--text)] hover:text-[var(--accent-ink)] hover:underline"
+            >
+              {item.title}
+            </a>
+            <span className="sub max-w-[28rem] truncate">{meta.filter(Boolean).join(" · ")}</span>
+          </span>
+        </span>
+      </td>
+      <td className="hidden @min-[760px]:table-cell">
+        {item.uploader ? (
+          <Link href={`/profile/${item.uploader.id}`} className="block truncate text-sm text-[var(--text)] hover:underline">
+            {item.uploader.name}
+            <span className="sub tabular">{item.uploader.roll_no}</span>
+          </Link>
+        ) : (
+          <Missing label="Unknown uploader" />
+        )}
+      </td>
+      <td className="n hidden tabular text-[var(--text)] @min-[640px]:table-cell" title={downloadsLabel(item.download_count ?? 0)}>
+        {int(item.download_count ?? 0)}
+      </td>
+      <td className="n hidden tabular text-[var(--muted)] @min-[900px]:table-cell">{item.file_size ? formatBytes(item.file_size) : <Missing label="Unknown size" />}</td>
+      <td className="n whitespace-nowrap text-[var(--muted)]">
+        <time dateTime={item.created_at}>{timeShort(item.created_at)}</time>
+      </td>
+      <td className="py-0 pr-0">
+        <RowMenu
+          label={`Actions for ${item.title}`}
+          items={[
+            { label: "Open file", icon: ExternalLink, onSelect: () => window.open(item.file_url, "_blank", "noopener") },
+            { label: "Edit details", icon: Pencil, onSelect: onEdit },
+            { label: "Remove", icon: Trash2, danger: true, onSelect: onRemove },
+          ]}
+        />
+      </td>
+    </tr>
+  );
+}
+
+/* ─── Edit the filing ──────────────────────────────────────────────────────── */
+
+type Draft = {
+  title: string;
+  course_code: string;
+  semester: string;
+  faculty: string;
+  exam_type: string;
+  year: string;
+  category: string;
+  description: string;
+};
+
+function draftOf(entry: Entry): Draft {
+  const item = entry.item;
+  return {
+    title: item.title,
+    course_code: item.course_code ?? "",
+    semester: item.semester ? String(item.semester) : "",
+    faculty: item.faculty ?? "",
+    exam_type: entry.kind === "paper" ? entry.item.exam_type : "",
+    year: entry.kind === "paper" ? String(entry.item.year) : "",
+    category: entry.kind === "note" ? entry.item.category : "",
+    description: entry.kind === "note" ? entry.item.description ?? "" : "",
+  };
+}
+
+const THIS_YEAR = new Date().getFullYear();
+const YEARS = Array.from({ length: 25 }, (_, index) => THIS_YEAR - index);
+
+function EditDialog({
+  entry,
+  courses,
+  onClose,
+  onSaved,
+}: {
+  entry: Entry | null;
+  courses: CourseRow[];
+  onClose: () => void;
+  onSaved: (entry: Entry) => void;
+}) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [openedFor, setOpenedFor] = useState<Entry | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (entry && openedFor !== entry) {
+    setOpenedFor(entry);
+    setDraft(draftOf(entry));
+    setError(null);
+  }
+  if (!entry && openedFor) setOpenedFor(null);
+
+  const set = (key: keyof Draft) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setDraft((current) => (current ? { ...current, [key]: event.target.value } : current));
+
+  const sortedCourses = useMemo(() => [...courses].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })), [courses]);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!entry || !draft) return;
+    const title = draft.title.trim().replace(/\s+/g, " ");
+    if (title.length < 2) {
+      setError("Give it a title of at least two characters.");
+      return;
+    }
+    const common = {
+      title,
+      course_code: draft.course_code || null,
+      semester: draft.semester ? Number(draft.semester) : null,
+      faculty: draft.faculty.trim() || null,
+    };
+    const patch =
+      entry.kind === "paper"
+        ? { ...common, exam_type: draft.exam_type, year: Number(draft.year) }
+        : { ...common, category: draft.category, description: draft.description.trim() || null };
+    setSaving(true);
+    setError(null);
+    const table = entry.kind === "paper" ? "exam_papers" : "resources";
+    const { data, error: saveError } = await supabase.from(table).update(patch).eq("id", entry.item.id).select(COLUMNS).single();
+    setSaving(false);
+    if (saveError) {
+      setError(saveError.message);
+      return;
+    }
+    const next = { kind: entry.kind, item: { ...entry.item, ...(data as object) } } as Entry;
+    onSaved(next);
+    toast.success(`Saved ${itemName(next.kind, next.item)}.`);
+    onClose();
+  };
+
+  return (
+    <Modal open={entry !== null} onClose={() => (saving ? undefined : onClose())} title={entry?.kind === "paper" ? "Edit past paper" : "Edit Vault file"} maxWidth="lg">
+      {entry && draft ? (
+        <form onSubmit={(event) => void save(event)} className="grid grid-cols-2 gap-4" noValidate>
+          <div className="col-span-2">
+            <Label htmlFor="content-title">Title</Label>
+            <Input id="content-title" value={draft.title} onChange={set("title")} required />
+          </div>
+          <div className="col-span-2">
+            <Label htmlFor="content-course">Course</Label>
+            <Select id="content-course" value={draft.course_code} onChange={set("course_code")}>
+              <option value="">No course</option>
+              {sortedCourses.map((course) => (
+                <option key={course.code} value={course.code}>
+                  {courseLabel(course)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {entry.kind === "paper" ? (
+            <>
+              <div>
+                <Label htmlFor="content-type">Exam</Label>
+                <Select id="content-type" value={draft.exam_type} onChange={set("exam_type")}>
+                  {EXAM_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="content-year">Year</Label>
+                <Select id="content-year" value={draft.year} onChange={set("year")}>
+                  {[...new Set([Number(draft.year), ...YEARS])].sort((a, b) => b - a).map((year) => (
+                    <option key={year} value={String(year)}>
+                      {year}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </>
+          ) : (
+            <div className="col-span-2 sm:col-span-1">
+              <Label htmlFor="content-category">Type</Label>
+              <Select id="content-category" value={draft.category} onChange={set("category")}>
+                {NOTE_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {categoryLabel(category)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          <div className={entry.kind === "note" ? "col-span-2 sm:col-span-1" : undefined}>
+            <Label htmlFor="content-semester">Semester</Label>
+            <Select id="content-semester" value={draft.semester} onChange={set("semester")}>
+              <option value="">Not set</option>
+              {SEMESTERS.map((value) => (
+                <option key={value} value={String(value)}>
+                  {semesterLabel(value)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className={entry.kind === "paper" ? undefined : "col-span-2"}>
+            <Label htmlFor="content-faculty">Faculty</Label>
+            <Input id="content-faculty" value={draft.faculty} onChange={set("faculty")} placeholder="Optional" />
+          </div>
+          {entry.kind === "note" ? (
+            <div className="col-span-2">
+              <Label htmlFor="content-description">Description</Label>
+              <Textarea id="content-description" rows={3} value={draft.description} onChange={set("description")} placeholder="Optional" />
+            </div>
+          ) : null}
+          <div className="col-span-2">
+            <FieldError>{error}</FieldError>
+            <p className="text-xs text-[var(--muted)]">{`Uploaded by ${entry.item.uploader?.name ?? "a member"}, ${plural(entry.item.download_count ?? 0, "download")}.`}</p>
+          </div>
+          <div className="col-span-2 flex justify-end gap-2">
+            <Button variant="secondary" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={saving}>
+              Save
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </Modal>
   );
 }

@@ -7,17 +7,17 @@ import { FieldError, Input, Label } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 
 /*
- * The pieces every auth form is built from: the h1 with its small lines, fields with a
- * 14/500 label above and red words under, the form-level message above the submit, and
- * the row of text links below it.
+ * The pieces every auth form is built from: the centred h1 with its small lines, fields
+ * with a 14/500 label above and red words under, the form-level message above the submit,
+ * and the row of text links below it, centred under a hairline.
  */
 
-/** The form's one h1 (sans 24/400) and the short lines under it. */
+/** The form's one h1, centred, and the short lines under it. */
 export const AuthHeading = forwardRef<HTMLHeadingElement, { title: string; children?: React.ReactNode }>(
   ({ title, children }, ref) => (
-    <div className="mb-6">
+    <div className="mb-8 text-center">
       {/* tabIndex -1 so a finished form can move focus here when it swaps in place */}
-      <h1 ref={ref} tabIndex={-1} className="text-h1 outline-none">
+      <h1 ref={ref} tabIndex={-1} className="text-h1 outline-none sm:text-[30px] sm:leading-9">
         {title}
       </h1>
       {children}
@@ -26,10 +26,10 @@ export const AuthHeading = forwardRef<HTMLHeadingElement, { title: string; child
 );
 AuthHeading.displayName = "AuthHeading";
 
-/** "1 of 2" under the h1, 12px muted. */
+/** "Step 1 of 2" under the h1, 12px muted. */
 export function AuthStep({ step, of }: { step: number; of: number }) {
   return (
-    <p className="text-caption mt-1 tabular">
+    <p className="text-caption mt-1.5 tabular">
       <span className="sr-only">Step </span>
       {step} of {of}
     </p>
@@ -111,11 +111,11 @@ export const PasswordField = forwardRef<HTMLInputElement, Omit<FieldProps, "type
 });
 PasswordField.displayName = "PasswordField";
 
-/** A form-level failure: red words above the submit button. */
+/** A form-level failure: red words on a pale tint above the submit button. */
 export function FormError({ children }: { children?: React.ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="text-sm text-[var(--negative)]">
+    <p role="alert" className="animate-fade-in rounded-[var(--radius-inner)] bg-[var(--pill-negative-bg)] px-3.5 py-2.5 text-sm text-[var(--pill-negative-ink)]">
       {children}
     </p>
   );
@@ -124,19 +124,19 @@ export function FormError({ children }: { children?: React.ReactNode }) {
 /** A form-level state that is not a failure, such as an account waiting for approval. */
 export function FormStatus({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div role="status" className="text-sm">
+    <div role="status" className="animate-fade-in rounded-[var(--radius-inner)] bg-[var(--pill-accent-bg)] px-3.5 py-2.5 text-sm">
       <p className="text-[var(--text)]">{title}</p>
-      {children ? <p className="text-[var(--muted)]">{children}</p> : null}
+      {children ? <p className="mt-0.5 text-[var(--muted)]">{children}</p> : null}
     </div>
   );
 }
 
 /** The links under a form, 14px, each a 44px text link. */
 export function AuthLinks({ children }: { children: React.ReactNode }) {
-  return <div className="mt-3 flex flex-wrap items-center gap-x-6">{children}</div>;
+  return <div className="mt-6 flex flex-wrap items-center justify-center gap-x-6 border-t border-[var(--rule)] pt-3">{children}</div>;
 }
 
 /** Demo mode only: one 12px muted line at the foot of the form. */
 export function DemoLine({ children }: { children: React.ReactNode }) {
-  return <p className="text-caption mt-4">{children}</p>;
+  return <p className="text-caption mt-4 text-center">{children}</p>;
 }

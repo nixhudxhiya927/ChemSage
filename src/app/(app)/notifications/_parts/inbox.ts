@@ -1,4 +1,4 @@
-import { notificationKind, notificationTitle, type NotificationRowData } from "@/components/notifications/NotificationPortal";
+import { notificationTitle, type NotificationRowData } from "@/components/notifications/NotificationPortal";
 import { timeAgo } from "@/lib/utils";
 
 /* ═══ Time groups ════════════════════════════════════════════════════════════ */
@@ -33,7 +33,7 @@ export function groupRows(rows: NotificationRowData[], now: Date) {
 
 /* ═══ The finding under the h1 ═══════════════════════════════════════════════
  * One sentence of 12 words or fewer, computed from the rows:
- * "3 unread; Meera asked: CRC reading room at 6?"
+ * "2 unread; CY1020 End Sem 2025 was added for semester 2."
  */
 
 const MAX_WORDS = 12;
@@ -64,24 +64,14 @@ function close(sentence: string, question: boolean) {
 }
 
 export function notificationFinding(rows: NotificationRowData[]) {
-  if (!rows.length) return "Nothing yet; messages, uploads and deadlines arrive here.";
-  const unread = rows.filter((row) => !row.is_read);
-  if (!unread.length) return `All ${rows.length} read; the newest arrived ${inSentence(timeAgo(rows[0].created_at))}.`;
+  if (!rows.length) return "Nothing yet. New papers and notes for your semester arrive here.";
+  const unread = rows.filter((row) => !row.read);
+  if (!unread.length) return `All caught up; the newest arrived ${inSentence(timeAgo(rows[0].created_at))}.`;
 
   const newest = unread[0];
   const lead = `${unread.length} unread;`;
   const message = (newest.message ?? "").trim();
-
-  // A direct message reads "Name Surname: text"
-  const direct = notificationKind(newest.type) === "Messages" ? message.match(/^([^:]{2,60}):\s+(.+)$/) : null;
-  if (direct) {
-    const first = direct[1].trim().split(/\s+/)[0];
-    const text = direct[2].trim();
-    const question = text.endsWith("?");
-    const prefix = `${lead} ${first} ${question ? "asked:" : "wrote:"}`;
-    const gist = fit(text, MAX_WORDS - words(prefix).length);
-    if (gist) return close(`${prefix} ${gist}`, question);
-  } else if (message) {
+  if (message) {
     const gist = fit(message, MAX_WORDS - words(lead).length);
     if (gist) return close(`${lead} ${gist}`, message.endsWith("?"));
   }

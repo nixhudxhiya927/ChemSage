@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Bell, LogOut, Shield, User } from "lucide-react";
+import { Bell, LogOut, Shield, User, Users } from "lucide-react";
 import { ThemeMenuItem } from "@/components/theme/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/providers/AuthProvider";
 
 const itemClass =
-  "flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-sm text-[var(--text)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]";
+  "pressable flex min-h-11 w-full items-center gap-3 rounded-[var(--radius-md)] px-3 text-left text-sm text-[var(--text)] hover:bg-[var(--hover)]";
 
-/** Google-style account card behind the avatar in the top bar. */
+/** The account card behind the avatar in the top bar: who is signed in, then a short menu. */
 export function AccountMenu() {
   const router = useRouter();
   const { profile, signOut } = useAuth();
@@ -51,34 +51,40 @@ export function AccountMenu() {
         <div
           role="dialog"
           aria-label="Account"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(22rem,calc(100vw-1.5rem))] origin-top-right animate-scale-in rounded-[var(--radius-2xl)] bg-[var(--overlay)] p-3 shadow-[var(--elev-lg)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[min(21rem,calc(100vw-1.5rem))] origin-top-right animate-scale-in rounded-[var(--radius-xl)] bg-[var(--overlay)] p-2 shadow-[var(--elev-lg)]"
         >
-          <div className="flex flex-col items-center rounded-[var(--radius-xl)] bg-[var(--bg-canvas)] px-4 pb-5 pt-6 text-center">
+          <div className="flex flex-col items-center rounded-[var(--radius-lg)] bg-[var(--surface)] px-4 pb-4 pt-5 text-center">
             <Avatar name={profile.name} src={profile.avatar_url} size={64} />
-            <p className="mt-3 text-base font-medium">{profile.name}</p>
-            <p className="text-sm text-[var(--fg-muted)]">{profile.roll_no}</p>
+            <p className="mt-3 text-base font-semibold">{profile.name}</p>
+            <p className="text-sm text-[var(--muted)]">
+              <span className="tabular">{profile.roll_no}</span>
+              {profile.email ? <span className="block truncate text-xs">{profile.email}</span> : null}
+            </p>
             <Link
-              href={`/profile/${profile.id}`}
+              href={`/profile/${profile.id}?tab=details`}
               onClick={() => setOpen(false)}
-              className="mt-3 inline-flex min-h-11 items-center rounded-full border-[3px] border-transparent bg-[var(--ground)] bg-clip-padding px-5 text-sm font-medium shadow-[inset_0_0_0_1px_var(--control)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]"
+              className="pressable mt-3 inline-flex min-h-11 items-center rounded-full border-[4px] border-transparent bg-[var(--ground)] bg-clip-padding px-5 text-sm font-medium text-[var(--accent-ink)] shadow-[inset_0_0_0_1px_var(--control)] hover:bg-[var(--hover)]"
             >
               Manage your profile
             </Link>
           </div>
 
-          <div className="mt-2 space-y-0.5">
+          <div className="mt-1.5 space-y-0.5">
             <Link href={`/profile/${profile.id}`} onClick={() => setOpen(false)} className={itemClass}>
-              <User size={18} className="text-[var(--fg-muted)]" /> Your profile
+              <User size={18} className="text-[var(--muted)]" /> Your profile
+            </Link>
+            <Link href="/people" onClick={() => setOpen(false)} className={itemClass}>
+              <Users size={18} className="text-[var(--muted)]" /> People
             </Link>
             <Link href="/notifications" onClick={() => setOpen(false)} className={itemClass}>
-              <Bell size={18} className="text-[var(--fg-muted)]" /> Notifications
+              <Bell size={18} className="text-[var(--muted)]" /> Notifications
             </Link>
             {profile.role === "admin" ? (
               <Link href="/admin" onClick={() => setOpen(false)} className={itemClass}>
-                <Shield size={18} className="text-[var(--fg-muted)]" /> Admin
+                <Shield size={18} className="text-[var(--muted)]" /> Admin
               </Link>
             ) : null}
-            <ThemeMenuItem className="text-sm text-[var(--fg-default)] hover:bg-[var(--nav-hover)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:text-[var(--fg-muted)]" />
+            <ThemeMenuItem className="rounded-[var(--radius-md)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:text-[var(--muted)]" />
             <button
               type="button"
               onClick={async () => {
@@ -88,7 +94,7 @@ export function AccountMenu() {
               }}
               className={itemClass}
             >
-              <LogOut size={18} className="text-[var(--fg-muted)]" /> Sign out
+              <LogOut size={18} className="text-[var(--muted)]" /> Sign out
             </button>
           </div>
         </div>

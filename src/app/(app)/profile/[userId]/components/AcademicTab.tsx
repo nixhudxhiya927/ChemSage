@@ -6,7 +6,7 @@ import { Missing } from "@/components/ui/Kit";
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
 import { identityLine, listOf, plural } from "./data";
-import { ReadOnlyField, SaveBar, SettingsSection, SettingsStack, TagEditor } from "./parts";
+import { ReadOnlyField, SaveBar, SettingsSection, TagEditor } from "./parts";
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((item, i) => item === b[i]);
 
@@ -41,7 +41,7 @@ export default function AcademicTab({ profile, onSaved }: { profile: Profile; on
   };
 
   return (
-    <SettingsStack>
+    <>
       <SettingsSection title="Roll number and batch" summary={identityLine(profile) || undefined}>
         <dl className="grid gap-4 sm:grid-cols-2">
           <ReadOnlyField label="Roll number">{profile.roll_no ? <span className="tabular">{profile.roll_no}</span> : <Missing />}</ReadOnlyField>
@@ -50,22 +50,22 @@ export default function AcademicTab({ profile, onSaved }: { profile: Profile; on
           <ReadOnlyField label="Role">{profile.role === "admin" ? "Admin" : "Student"}</ReadOnlyField>
         </dl>
         <p className="mt-4 text-sm text-[var(--muted)]">
-          {profile.role === "admin" ? "Change your batch under Personal. Roll numbers stay as registered." : "Ask an admin to change your roll number."}
+          {profile.role === "admin" ? "Change your batch under Name and bio. Roll numbers stay as registered." : "Ask an admin to change your roll number."}
         </p>
       </SettingsSection>
 
       <SettingsSection
         title="Interests and subjects"
-        summary={`${storedInterests.length ? listOf(storedInterests) : "No interests yet"}; ${plural(storedSubjects.length, "subject")}.`}
+        summary={`${storedInterests.length ? listOf(storedInterests) : "No interests yet"}; ${plural(storedSubjects.length, "favourite course")}.`}
       >
         <form onSubmit={save}>
           <div className="space-y-4">
-            <TagEditor label="Research interests" values={interests} onChange={setInterests} placeholder="Organic synthesis" />
-            <TagEditor label="Preferred subjects" values={subjects} onChange={setSubjects} placeholder="CY1010 Inorganic" />
+            <TagEditor label="Interests" values={interests} onChange={setInterests} placeholder="Organic synthesis" />
+            <TagEditor label="Favourite courses" values={subjects} onChange={setSubjects} placeholder="CY1020 Organic Chemistry" />
           </div>
           <SaveBar dirty={dirty} saving={saving} error={saveError} />
         </form>
       </SettingsSection>
-    </SettingsStack>
+    </>
   );
 }

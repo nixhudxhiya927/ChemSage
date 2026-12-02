@@ -20,19 +20,57 @@ type Predicate = (row: DemoRow) => boolean;
 
 /** Tables whose primary key is not a single `id` column. */
 const COMPOSITE_KEYS: Record<string, string[]> = {
-  room_members: ["room_id", "user_id"],
   registered_rollnos: ["roll_no"],
+  courses: ["code"],
+  profile_contacts: ["user_id"],
 };
+
+/** The column an embed matches on in the related table (default `id`). */
+const PRIMARY_KEY: Record<string, string> = { courses: "code", profile_contacts: "user_id" };
 
 /** Columns that point at profiles, tried in order when an embed doesn't name its foreign key. */
-const PROFILE_FKS = ["user_id", "uploaded_by", "created_by", "sender_id", "changed_by", "admin_id"];
+const PROFILE_FKS = ["user_id", "uploaded_by", "created_by", "admin_id"];
 
-/** Rows removed together with their parent. */
-const CASCADES: Record<string, Array<{ table: string; fk: string }>> = {
-  rooms: [{ table: "messages", fk: "room_id" }, { table: "room_members", fk: "room_id" }],
-  resources: [{ table: "comments", fk: "resource_id" }, { table: "stars", fk: "resource_id" }, { table: "resource_versions", fk: "resource_id" }],
-  exam_papers: [{ table: "comments", fk: "paper_id" }, { table: "stars", fk: "paper_id" }],
+/** The foreign-key column for an embed that only names its table, e.g. downloads → paper:exam_papers(...). */
+const TABLE_FKS: Record<string, string> = { exam_papers: "paper_id", resources: "resource_id", courses: "course_code" };
+
+/** Rows removed together with their parent (column on the child; the parent's `id` unless `key` says otherwise). */
+const CASCADES: Record<string, Array<{ table: string; fk: string; key?: string }>> = {
+  exam_papers: [{ table: "downloads", fk: "paper_id" }],
+  resources: [{ table: "downloads", fk: "resource_id" }],
+  profiles: [
+    { table: "profile_contacts", fk: "user_id" },
+    { table: "downloads", fk: "user_id" },
+    { table: "notifications", fk: "user_id" },
+    { table: "schedule", fk: "user_id" },
+    { table: "exam_papers", fk: "uploaded_by" },
+    { table: "resources", fk: "uploaded_by" },
+  ],
 };
+
+/** Defaults the database fills in, and the generated `search` columns of the two libraries (migration 018). */
+function deriveRow(table: string, row: DemoRow, isInsert: boolean) {
+  const text = (value: unknown) => (value == null ? "" : String(value));
+  if (isInsert) {
+    const now = new Date().toISOString();
+    if (table === "exam_papers" || table === "resources") {
+      row.download_count ??= 0;
+      row.updated_at ??= now;
+      if (table === "resources") row.tags ??= [];
+    }
+    if (table === "profile_contacts") row.phone_visible ??= true;
+    if (table === "notifications") row.read ??= false;
+    if (table === "downloads") row.downloaded_at ??= now;
+  } else if (table === "exam_papers" || table === "resources" || table === "profile_contacts") {
+    row.updated_at = new Date().toISOString();
+  }
+  if (table === "exam_papers") {
+    row.search = [row.title, row.course_code, row.exam_type, row.year, row.faculty].map(text).join(" ").toLowerCase();
+  } else if (table === "resources") {
+    const tags = Array.isArray(row.tags) ? row.tags.join(" ") : "";
+    row.search = [row.title, row.course_code, row.category, row.faculty, row.description, tags].map(text).join(" ").toLowerCase();
+  }
+}
 
 /* ─── Small helpers ──────────────────────────────────────────────────────── */
 
@@ -66,8 +104,9 @@ function testOperator(actual: unknown, op: string, expected: unknown): boolean {
     case "lt": return compare(actual, expected) < 0;
     case "lte": return compare(actual, expected) <= 0;
     case "is": return (actual ?? null) === (expected ?? null);
-    case "like": return likeToRegExp(String(expected), "").test(String(actual ?? ""));
-    case "ilike": return likeToRegExp(String(expected), "i").test(String(actual ?? ""));
+    // "s": a % also spans line breaks, as in Postgres
+    case "like": return likeToRegExp(String(expected), "s").test(String(actual ?? ""));
+    case "ilike": return likeToRegExp(String(expected), "is").test(String(actual ?? ""));
     case "in": return Array.isArray(expected) && expected.map(String).includes(String(actual));
     case "cs": return Array.isArray(actual) && Array.isArray(expected) && expected.every((item) => actual.includes(item));
     default: return true;
@@ -275,13 +314,14 @@ class DemoQuery implements PromiseLike<Result> {
     for (const values of incoming) {
       const row: DemoRow = { ...values };
       if (!COMPOSITE_KEYS[this.table] && (row.id === undefined || row.id === null)) row.id = newId();
-      if (row.created_at === undefined) row.created_at = new Date().toISOString();
+      if (row.created_at === undefined && this.table !== "downloads") row.created_at = new Date().toISOString();
 
       const existing = this.rows.find((candidate) => this.keyOf(candidate) === this.keyOf(row));
       if (existing) {
         if (this.operation === "upsert") {
           const previous = { ...existing };
           Object.assign(existing, values);
+          deriveRow(this.table, existing, false);
           this.client.emit(this.table, "UPDATE", existing, previous);
           inserted.push(existing);
           continue;
@@ -289,6 +329,7 @@ class DemoQuery implements PromiseLike<Result> {
         return { data: null, error: { message: `duplicate key value violates unique constraint on "${this.table}"`, code: "23505" } };
       }
 
+      deriveRow(this.table, row, true);
       this.rows.push(row);
       inserted.push(row);
       this.client.emit(this.table, "INSERT", row, null);
@@ -303,6 +344,7 @@ class DemoQuery implements PromiseLike<Result> {
       if (!this.matches(row)) continue;
       const previous = { ...row };
       Object.assign(row, this.payload);
+      deriveRow(this.table, row, false);
       updated.push(row);
       this.client.emit(this.table, "UPDATE", row, previous);
     }
@@ -315,7 +357,7 @@ class DemoQuery implements PromiseLike<Result> {
 
     for (const row of removed) {
       for (const cascade of CASCADES[this.table] ?? []) {
-        this.client.db[cascade.table] = (this.client.db[cascade.table] ?? []).filter((child) => child[cascade.fk] !== row.id);
+        this.client.db[cascade.table] = (this.client.db[cascade.table] ?? []).filter((child) => child[cascade.fk] !== row[cascade.key ?? "id"]);
       }
       this.client.emit(this.table, "DELETE", null, row);
     }
@@ -364,17 +406,19 @@ class DemoQuery implements PromiseLike<Result> {
       const name = alias ?? target;
       const isTable = Boolean(this.client.db[target]);
 
-      // Reverse count, e.g. rooms → room_members(count)
+      // Reverse count, e.g. courses → exam_papers(count)
       if (isTable && inner.trim() === "count") {
         const fk = `${this.table.replace(/s$/, "")}_id`;
         output[name] = [{ count: this.client.db[target].filter((child) => child[fk] === row.id).length }];
         continue;
       }
 
-      // Many-to-one, e.g. messages → sender:profiles!sender_id(name); `admin:admin_id(name)` names only the column
+      // Many-to-one, e.g. resources → uploader:profiles!uploaded_by(name); `admin:admin_id(name)` names only the column
       const relatedTable = isTable ? target : "profiles";
-      const fk = explicitFk ?? (isTable ? this.guessForeignKey(row, target) : target);
-      const related = (this.client.db[relatedTable] ?? []).find((candidate) => candidate.id === row[fk]);
+      const hint = explicitFk && explicitFk !== "inner" && explicitFk !== "left" ? explicitFk : undefined;
+      const fk = hint ?? (isTable ? this.guessForeignKey(row, target) : target);
+      const key = PRIMARY_KEY[relatedTable] ?? "id";
+      const related = (this.client.db[relatedTable] ?? []).find((candidate) => candidate[key] === row[fk]);
       if (!related) {
         output[name] = null;
         continue;
@@ -387,6 +431,7 @@ class DemoQuery implements PromiseLike<Result> {
 
   private guessForeignKey(row: DemoRow, target: string) {
     if (target === "profiles") return PROFILE_FKS.find((candidate) => candidate in row) ?? "user_id";
+    if (TABLE_FKS[target] && TABLE_FKS[target] in row) return TABLE_FKS[target];
     return `${target.replace(/s$/, "")}_id`;
   }
 }
@@ -394,7 +439,11 @@ class DemoQuery implements PromiseLike<Result> {
 /* ─── Client ─────────────────────────────────────────────────────────────── */
 
 class DemoClient {
-  db: DemoDatabase = createDemoDatabase();
+  db: DemoDatabase = (() => {
+    const db = createDemoDatabase();
+    for (const table of ["exam_papers", "resources"]) db[table].forEach((row) => deriveRow(table, row, false));
+    return db;
+  })();
   private channels: DemoChannel[] = [];
   private authListeners = new Set<(event: string, session: unknown) => void>();
   private uploads = new Map<string, string>();
@@ -486,46 +535,94 @@ class DemoClient {
     }),
   };
 
-  /* RPCs used by the admin, profile and library pages */
+  /* RPCs used by the library, dashboard and admin pages (same shapes as the SQL functions in migration 018) */
   async rpc(name: string, args: Record<string, unknown> = {}): Promise<Result> {
     const { db } = this;
     const sum = (rows: DemoRow[], column: string) => rows.reduce((total, row) => total + (Number(row[column]) || 0), 0);
+    const userId = this.session?.user.id ?? null;
 
     switch (name) {
+      case "record_download": {
+        if (!userId) return { data: null, error: { message: "Only active members can download files.", code: "42501" } };
+        const kind = args.p_kind;
+        if (kind !== "paper" && kind !== "note") return { data: null, error: { message: `Unknown kind: ${String(kind)}` } };
+        const table = kind === "paper" ? "exam_papers" : "resources";
+        const column = kind === "paper" ? "paper_id" : "resource_id";
+        const item = db[table].find((row) => row.id === args.p_id);
+        if (!item) return { data: 0, error: null };
+        const existing = db.downloads.find((row) => row.user_id === userId && row[column] === args.p_id);
+        if (existing) {
+          existing.downloaded_at = new Date().toISOString();
+        } else {
+          const nextId = db.downloads.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
+          db.downloads.push({ id: nextId, user_id: userId, paper_id: null, resource_id: null, [column]: args.p_id, downloaded_at: new Date().toISOString() });
+          item.download_count = (Number(item.download_count) || 0) + 1;
+        }
+        return { data: Number(item.download_count) || 0, error: null };
+      }
+      case "library_facets": {
+        const isPaper = args.p_kind === "paper";
+        const rows = isPaper ? db.exam_papers : db.resources;
+        const used = new Set(rows.map((row) => row.course_code).filter(Boolean));
+        const semesters = [...new Set(rows.map((row) => row.semester).filter((value) => value != null).map(Number))].sort((a, b) => a - b);
+        const years = isPaper ? [...new Set(rows.map((row) => Number(row.year)))].sort((a, b) => b - a) : [];
+        return {
+          data: {
+            semesters,
+            years,
+            courses: db.courses
+              .filter((course) => used.has(course.code))
+              .map((course) => ({ code: course.code, name: course.name, semester: course.semester }))
+              .sort((a, b) => String(a.code).localeCompare(String(b.code))),
+          },
+          error: null,
+        };
+      }
       case "get_admin_stats": {
-        const active = db.profiles.filter((profile) => profile.status === "active");
+        const DAY_MS = 86_400_000;
+        const since = (days: number) => Date.now() - days * DAY_MS;
+        const monday = new Date();
+        monday.setHours(0, 0, 0, 0);
+        monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+        const uploads_by_week = Array.from({ length: 8 }, (_, index) => {
+          const start = monday.getTime() - (7 - index) * 7 * DAY_MS;
+          const end = start + 7 * DAY_MS;
+          const within = (row: DemoRow) => {
+            const time = new Date(String(row.created_at)).getTime();
+            return time >= start && time < end;
+          };
+          const d = new Date(start);
+          const week = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+          return { week, papers: db.exam_papers.filter(within).length, notes: db.resources.filter(within).length };
+        });
+        const uploadsBy = new Map<string, number>();
+        for (const row of [...db.exam_papers, ...db.resources]) {
+          uploadsBy.set(String(row.uploaded_by), (uploadsBy.get(String(row.uploaded_by)) ?? 0) + 1);
+        }
+        const top_contributors: Array<{ id: string; name: string; roll_no: string; uploads: number }> = [];
+        for (const [id, uploads] of uploadsBy) {
+          const person = db.profiles.find((profile) => profile.id === id);
+          if (person) top_contributors.push({ id, name: String(person.name), roll_no: String(person.roll_no), uploads });
+        }
+        top_contributors.sort((a, b) => b.uploads - a.uploads || a.name.localeCompare(b.name));
+        const downloadedSince = (days: number) => db.downloads.filter((row) => new Date(String(row.downloaded_at)).getTime() > since(days)).length;
         return {
           data: {
-            active_users: active.length,
-            active_students: active.filter((profile) => profile.role === "student").length,
-            pending_users: db.profiles.filter((profile) => profile.status === "pending").length,
-            total_resources: db.resources.length,
-            total_papers: db.exam_papers.length,
-            total_rooms: db.rooms.filter((room) => room.is_public).length,
-            total_storage_bytes: sum(db.resources, "file_size") + sum(db.exam_papers, "file_size"),
+            users_active: db.profiles.filter((profile) => profile.status === "active").length,
+            users_pending: db.profiles.filter((profile) => profile.status === "pending").length,
+            users_banned: db.profiles.filter((profile) => profile.status === "banned").length,
+            papers: db.exam_papers.length,
+            notes: db.resources.length,
+            courses: db.courses.length,
+            storage_bytes: sum(db.resources, "file_size") + sum(db.exam_papers, "file_size"),
+            database_bytes: 18 * 1024 * 1024,
+            downloads_7d: downloadedSince(7),
+            downloads_30d: downloadedSince(30),
+            uploads_by_week,
+            top_contributors: top_contributors.slice(0, 5),
           },
           error: null,
         };
-      }
-      case "get_profile_analytics": {
-        const userId = args.p_user_id;
-        const uploads = db.resources.filter((resource) => resource.uploaded_by === userId);
-        return {
-          data: {
-            resources_uploaded: uploads.length,
-            total_downloads: sum(uploads, "download_count"),
-            bookmarks: db.stars.filter((star) => star.user_id === userId).length,
-            circles_joined: db.room_members.filter((member) => member.user_id === userId && db.rooms.some((room) => room.id === member.room_id && room.is_public && room.id !== "global")).length,
-            activity_count: db.activity_feed.filter((item) => item.user_id === userId).length,
-          },
-          error: null,
-        };
-      }
-      case "increment_download_count": {
-        const row = (db[String(args.p_table)] ?? []).find((candidate) => candidate.id === args.p_id);
-        if (!row) return { data: null, error: null };
-        row.download_count = (Number(row.download_count) || 0) + 1;
-        return { data: row.download_count, error: null };
       }
       case "admin_update_user_status":
       case "admin_update_user_role": {
@@ -534,10 +631,12 @@ class DemoClient {
           if (args.new_status !== undefined) profile.status = args.new_status;
           if (args.new_role !== undefined) profile.role = args.new_role;
         }
-        return { data: null, error: null };
+        return { data: true, error: null };
       }
       case "get_orphan_users":
         return { data: [], error: null };
+      case "repair_user":
+        return { data: true, error: null };
       default:
         return { data: null, error: null };
     }

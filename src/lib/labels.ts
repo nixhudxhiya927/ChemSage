@@ -36,12 +36,10 @@ export function courseName(value?: string | null) {
 
 /** Notification categories as the inbox names them. */
 export const NOTIFICATION_LABEL: Record<string, string> = {
-  Messages: "Messages",
-  Resources: "Files",
-  Tasks: "Tasks",
-  Admin: "Admin",
+  Resources: "Vault",
   "Past Papers": "Past papers",
-  "Study Circles": "Circles",
+  Admin: "Account",
+  System: "ChemSAGE",
 };
 
 export function notificationLabel(type?: string | null) {
@@ -64,16 +62,3 @@ export function categoryLabel(category?: string | null) {
   return CATEGORY_LABEL[category] ?? category;
 }
 
-/** Task statuses in the board's words. */
-export const TASK_STATUS_LABEL: Record<string, string> = {
-  Pending: "To do",
-  "In Progress": "In progress",
-  Completed: "Done",
-};
-
-/** Class types and how the bond-line day draws them. Never told apart by hue. */
-export const CLASS_KIND = {
-  Lecture: { label: "Lecture", bond: "single" },
-  Lab: { label: "Lab", bond: "double" },
-  Tutorial: { label: "Tutorial", bond: "dashed" },
-} as const;

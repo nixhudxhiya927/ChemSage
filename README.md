@@ -1,202 +1,130 @@
-# ChemSAGE ⚗️
+# ChemSAGE
 
-> **Student portal for the IIT Madras Chemistry Department** — built with Next.js 16, Tailwind CSS, and Supabase.
+Past papers and notes for the IIT Madras Chemistry Department, filed by semester and course. Built with Next.js 16, Tailwind CSS 4 and Supabase.
 
-A real-time collaborative workspace featuring direct messaging, study groups, resource sharing, exam paper archives, class scheduling, and task management — with a light and dark interface designed around the chemistry lab.
+ChemSAGE does a few things well instead of many things loosely:
 
----
-
-## ✨ Features
-
-| Feature | Description |
+| Section | What it is for |
 |---|---|
-| **Auth & Approval** | Signup restricted to `@smail.iitm.ac.in` emails. Roll numbers auto-parsed. Accounts can be auto-approved or require admin review. |
-| **Dashboard** | Quick-access cards with live stats for all portal sections. |
-| **Network Hub** | Community chat (global room) + one-to-one direct messages with real-time delivery via Supabase Realtime. |
-| **Study Circles** | Create and join topic-based group chats with member lists, location info, and contact details. |
-| **Resource Vault** | Upload/download study materials (PDF, DOCX, images, ZIP) with category & tag filtering. |
-| **Exam Archive** | Browse and share past exam papers filtered by subject, year, semester, and exam type. |
-| **Class Planner** | Personal weekly schedule builder with day/time/room entries. |
-| **Task Board** | Kanban-style task tracker with due dates and priority levels. |
-| **Admin Panel** | Approve/reject/ban users, import roll numbers via CSV, and manage the community. |
-| **Notifications** | Real-time notification bell with Supabase Realtime `postgres_changes` subscriptions. |
+| **Past Papers** | Every quiz, mid-sem and end-sem students have shared. Search, filter by semester, course, year and exam, sort, and download. Anyone can contribute; duplicates are flagged before upload. |
+| **Resource Vault** | Notes, lab manuals, assignments and references, filed by semester and course, with tags and descriptions. |
+| **Home** | Your recent downloads, what you have contributed (and how often it was downloaded), and today's classes. |
+| **Class Planner** | The batch's weekly timetable of lectures, labs and tutorials. |
+| **People** | Everyone in the department: name, roll number, institute email and, if they choose to show it, phone number (call, WhatsApp or copy). |
+| **Admin** | Approvals and the roll-number register, users, content moderation, the course catalogue, system repair and the audit log. |
 
----
+Direct chats, study circles and the task board were removed in December 2026: people use WhatsApp for that, and the app is clearer without them.
 
-## 🛠 Tech Stack
+## Design
 
-- **Framework**: [Next.js 16](https://nextjs.org) (App Router, Turbopack)
-- **Styling**: [Tailwind CSS v4](https://tailwindcss.com) with CSS variable-driven brutalist design system
-- **Backend**: [Supabase](https://supabase.com) (Auth, PostgreSQL, Realtime, Storage, Edge Functions)
-- **Auth**: `@supabase/ssr` for server/client cookie-based sessions
-- **Fonts**: Inter + Space Mono (Google Fonts)
-- **Icons**: [Lucide React](https://lucide.dev)
-- **Math**: KaTeX + react-markdown for LaTeX rendering in chat
+- Neutral greys and the platform's own UI font (SF Pro on Apple devices, Segoe UI on Windows, Roboto on Android), in the manner of Apple's and Google's own products. One blue marks what you can act on.
+- A Google Drive–style shell: top search bar, a "New" button, the page on a rounded white sheet; an iOS-style tab bar on phones.
+- Quick, springy motion: pages ease in, rows stagger in, panels slide, pressed things shrink slightly. All of it switches off under "reduce motion".
+- `Ctrl/⌘ + K` searches papers, notes and people at once.
+- Every colour, size and radius is a token in `src/app/app-kit.css`; light and dark are two sets of the same tokens.
 
----
+## Data model (Supabase)
 
-## 🎨 Design System
+| Table | Purpose |
+|---|---|
+| `profiles` | One row per member: roll number, programme, batch, status, role, institute email, bio. |
+| `profile_contacts` | A member's phone number and whether the department may see it. |
+| `registered_rollnos` | The department roll list; sign-ups on it are approved automatically. Admin-only. |
+| `courses` | The course catalogue (code, name, semester) both libraries file under. Members can add a missing course; admins edit and remove. |
+| `exam_papers` | Past papers: title, course, exam type, year, semester, instructor, file. |
+| `resources` | Vault files: title, type, course, semester, instructor, description, tags, file. |
+| `downloads` | One row per person per file. Feeds "Recent downloads" and makes download counts count people, not clicks. |
+| `schedule` | The batch timetable. |
+| `notifications` | Per-person inbox. New uploads notify only the members currently in that semester. |
+| `admin_audit_logs` | What admins did. |
 
-Black and white, with room to breathe.
+Storage buckets: `past_papers` and `resources` (25 MB per file, documents and images only), `avatars` (2 MB) and `banners` (4 MB).
 
-- **Colour**: black ink on white in light mode, white on true black in dark mode. Greys carry hierarchy only. One red, reserved for errors and overdue work
-- **Typography**: one family, Archivo. Its expanded widths set the headings, its normal width sets the text. Self-hosted through `next/font`, so no font request leaves the site
-- **Structure**: space and thin rules group content instead of a card around everything. Class types in the planner are told apart by outline and fill (lecture outlined, lab filled, tutorial dashed), not by colour
-- **The one flourish**: on the landing page the modules are a block of periodic-table tiles that invert on hover
-- **Tokens**: every colour, radius and shadow is a CSS variable in `src/app/globals.css`; light and dark are two sets of the same tokens
-- **Keyboard**: `Ctrl/⌘ + K` opens a command palette that jumps to any module
-- **Feedback**: toasts with undo (Sonner), drag-and-drop task board (dnd kit)
+Sized for the **free plan** (500 MB database, 1 GB storage): download rows are capped at one per person per file, notifications reach one semester rather than everyone, and a nightly `pg_cron` job (`chemsage-prune`) clears read notifications after 30 days, all notifications after 120 days and audit entries after 400 days. Admin → Overview shows storage and database use against those limits.
 
-## 🧪 Demo mode
-
-Without Supabase credentials the app still runs, against in-memory sample data (`src/lib/demo`). Sign in with any roll number and password to explore every page. A "Demo data" badge shows in the top bar, nothing is saved, and sign-up is switched off. Add real keys to `.env.local` and the same code talks to Supabase.
-
-## 🔒 Security
-
-- Row-level security on every table. **Run `supabase/migrations/20261202_017_close_dm_privacy_holes.sql` in the Supabase SQL editor**: it stops anyone but the two participants from joining, reading or clearing a direct-message room
-- The sign-up API derives roll number, programme and batch from the email address on the server, validates every field, hides internal errors and throttles repeated attempts
-- Strict Content-Security-Policy, `frame-ancestors 'none'`, HSTS, `nosniff` and a locked-down Permissions-Policy on every response (`next.config.ts`)
-- Pages are `noindex` and `robots.txt` blocks crawlers
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone & Install
+## Getting started
 
 ```bash
-git clone https://github.com/nixhudxhiya927/ChemSage.git
-cd ChemSage
 npm install
-```
-
-### 2. Set Up Environment Variables
-
-```bash
-cp .env.local.example .env.local
-```
-
-Edit `.env.local` with your Supabase credentials:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
-```
-
-> **Where to find these:**
-> - `NEXT_PUBLIC_SUPABASE_URL`: Supabase Dashboard → Settings → API → Project URL
-> - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Supabase Dashboard → Settings → API → anon / public key
-> - `SUPABASE_SERVICE_ROLE_KEY`: Supabase Dashboard → Settings → API → service_role key
->
-> ⚠️ `SUPABASE_SERVICE_ROLE_KEY` must **never** be exposed to the browser. It's only used server-side in API routes.
-
-### 3. Set Up the Database
-
-1. Open your Supabase project → **SQL Editor**
-2. Paste the contents of `supabase/schema.sql`
-3. Run it once
-
-This creates all tables (`profiles`, `rooms`, `messages`, `resources`, `exam_papers`, `schedule`, etc.), RLS policies, helper functions, and the default `global` chat room.
-
-### 4. Set Up Storage Buckets
-
-Create these buckets in **Supabase Dashboard → Storage**:
-
-- `study-vault` — for uploaded study resources
-- `exam-archive` — for past exam papers
-
-### 5. Deploy the Edge Function
-
-```bash
-supabase login
-supabase link --project-ref YOUR_PROJECT_REF
-supabase functions deploy delete-user
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
-```
-
-### 6. Create the First Admin
-
-After the first user signs up, promote them via SQL:
-
-```sql
-UPDATE public.profiles
-SET role = 'admin', status = 'active'
-WHERE roll_no = 'YOUR_ROLL_NO';
-```
-
-### 7. Run the App
-
-```bash
+cp .env.local.example .env.local   # then fill it in
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Without step 2 it opens in demo mode.
+`.env.local`:
 
----
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...    # Settings → API Keys → Publishable key
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...             # Settings → API Keys → Secret key (server only)
+```
 
-## 📁 Project Structure
+Without these the app opens in **demo mode** against in-memory sample data (`src/lib/demo`); nothing is saved.
+
+## Database setup
+
+On a new project, run `supabase/schema.sql` first (the base tables), then every file in `supabase/migrations/` in name order, in the Supabase SQL editor. `supabase/seed_registered_rollnos_cy25b.sql` loads the roll list people sign up against. On a project that already ran the earlier migrations, only the newest are needed:
+
+- `20261202_018_focused_library.sql`: removes chats, circles and tasks; adds courses, phone numbers, downloads, facets and admin figures; rebuilds every row-level security policy; adds indexes and nightly pruning.
+- `20261202_019_storage_limits.sql`: bucket size and type limits, and one clean set of storage policies.
+- `20261202_020_fresh_start.sql`: storage policies without the retired `exam-archive` and `study-vault` buckets.
+
+All three are safe to re-run. Then make the first admin:
+
+```sql
+update public.profiles set role = 'admin', status = 'active' where roll_no = 'CY25B013';
+```
+
+## Deploying on Vercel
+
+1. Import the repository in Vercel.
+2. Add the three variables above under **Settings → Environment Variables** (Production and Preview).
+3. In Supabase → **Authentication → URL Configuration**, set the Site URL to the Vercel domain and add it to the redirect URLs (password reset links use it).
+4. Deploy. Migrations live in the repository, so the database and the code stay in step: when a change needs one, apply it before or with the deploy.
+
+## Security
+
+- Row-level security on every table, rebuilt from one list in migration 018. Members read the libraries and the directory; only the uploader or an admin edits or removes a file; a phone number is visible only when its owner allows it; the roll list and audit log are admin-only.
+- Members cannot change their own role, status, roll number, programme, batch or email (a trigger restores them).
+- Rejecting or removing an account goes through `/api/admin/delete-user`, which checks on the server that the caller is an active admin (never themselves, never another admin) before it deletes the person's files and sign-in. The secret key never reaches the browser.
+- The sign-up API accepts only `@smail.iitm.ac.in` addresses, derives roll number, programme and batch on the server and throttles repeated attempts.
+- Strict Content-Security-Policy, `frame-ancestors 'none'`, HSTS, `nosniff` and a locked-down Permissions-Policy (`next.config.ts`). Pages are `noindex`.
+
+## Sign-up flow
+
+1. The email must end with `@smail.iitm.ac.in`.
+2. The roll number comes from the address (`cy25b001@…` → `CY25B001`); `B/S/D` map to BS/MSc/PhD and the batch year follows.
+3. If the roll number is in `registered_rollnos` the account is active at once; otherwise it waits for an admin.
+
+## Project structure
 
 ```
 src/
 ├── app/
-│   ├── (auth)/           # Login, Signup, Forgot Password
-│   │   ├── login/
-│   │   ├── signup/
-│   │   └── forgot-password/
-│   ├── (app)/            # Authenticated app pages
-│   │   ├── page.tsx      # Dashboard
-│   │   ├── vault/        # Resource Vault
-│   │   ├── archive/      # Exam Archive
-│   │   ├── hub/          # Network Hub (DMs + Global chat)
-│   │   ├── groups/       # Study Circles
-│   │   ├── tasks/        # Task Board
-│   │   ├── schedule/     # Class Planner
-│   │   └── admin/        # Admin Panel
-│   ├── api/auth/signup/  # Server-side signup API route
-│   └── globals.css       # Design system (CSS variables)
+│   ├── (auth)/              login, signup, forgot-password
+│   ├── (app)/
+│   │   ├── dashboard/       Home
+│   │   ├── papers/          Past Papers
+│   │   ├── vault/           Resource Vault
+│   │   ├── schedule/        Class Planner
+│   │   ├── people/          People directory
+│   │   ├── profile/[id]/    Profiles and settings
+│   │   ├── notifications/   Inbox
+│   │   └── admin/           Admin
+│   ├── api/auth/signup/     Server-side sign-up
+│   ├── api/admin/delete-user/  Admin-only account removal
+│   ├── page.tsx             Landing page
+│   ├── app-kit.css          Design tokens
+│   └── globals.css          Shared primitives, type and motion
 ├── components/
-│   ├── AppShell.tsx       # Main layout shell
-│   ├── Sidebar.tsx        # Desktop navigation
-│   ├── MobileTabBar.tsx   # Mobile bottom navigation
-│   ├── PageHeader.tsx     # Reusable page header
-│   ├── auth/RouteGate.tsx # Auth route protection
-│   ├── notifications/    # Notification bell + realtime
-│   └── ui/               # Shared UI components (Feedback, MessageDisplay)
-├── lib/
-│   ├── supabase.ts       # Supabase client singleton
-│   ├── types.ts          # TypeScript interfaces
-│   ├── rollno.ts         # Roll number parsing & email validation
-│   └── utils.ts          # Utility functions
-├── providers/
-│   └── AuthProvider.tsx  # Auth context (session + profile)
-└── middleware.ts         # Server-side auth guard
+│   ├── library/             Past Papers and Vault, one engine for both
+│   ├── ui/                  Buttons, inputs, menus, dialogs
+│   └── …                    Shell, sidebar, tab bar, search
+└── lib/
+    ├── library.ts           Library vocabulary, file types, downloads
+    ├── types.ts             Table types
+    └── demo/                Demo-mode database
 ```
 
----
-
-## 🔑 Auth & Signup Flow
-
-1. Email must end with `@smail.iitm.ac.in`
-2. Roll number is extracted from the email prefix (e.g., `cy25b001@smail.iitm.ac.in` → `CY25B001`)
-3. `parseRollNo()` maps `B/S/D` → `BS/MSc/PhD` and computes `batch_year`
-4. If the roll number exists in `registered_rollnos`, profile becomes **active** immediately
-5. Otherwise profile becomes **pending** until admin approval
-
----
-
-## 🔧 Troubleshooting
-
-| Issue | Fix |
-|---|---|
-| App shows placeholder/no data | Check `.env.local` has real Supabase credentials |
-| Login redirects back to login | Verify middleware.ts and Supabase cookie handling |
-| Realtime not working | Ensure `messages` and `notifications` tables have Realtime enabled in Supabase Dashboard |
-| Upload fails | Check that `study-vault` / `exam-archive` storage buckets exist |
-| Build warnings about middleware | Safe to ignore — Next.js 16 deprecation notice, middleware still works |
-
----
-
-## 📄 License
+## License
 
 MIT

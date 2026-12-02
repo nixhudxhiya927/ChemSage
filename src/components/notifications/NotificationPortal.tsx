@@ -3,9 +3,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import {
-  Bell, Check, FileText, ListChecks, MessageSquare, ScrollText, ShieldCheck, Users, X, type LucideIcon,
-} from "lucide-react";
+import { Bell, Check, FileText, FolderOpen, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/ui/Feedback";
 import { IconButton } from "@/components/ui/Button";
 import { notificationLabel } from "@/lib/labels";
@@ -14,60 +12,49 @@ import type { AppNotification } from "@/lib/types";
 
 /* ═══ Shared by the bell panel and the Notifications view ═════════════════════ */
 
-/** A stored notification, with the title column later migrations added. */
-export type NotificationRowData = AppNotification & { title?: string | null };
+/** A stored notification. */
+export type NotificationRowData = AppNotification;
 
 /** The stored categories, in the order the inbox lists them. */
-export const NOTIFICATION_KINDS = ["Messages", "Resources", "Tasks", "Admin", "Past Papers", "Study Circles", "System"] as const;
+export const NOTIFICATION_KINDS = ["Past Papers", "Resources", "Admin", "System"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 const KIND_ALIASES: Record<string, NotificationKind> = {
-  messages: "Messages",
-  message: "Messages",
+  "past papers": "Past Papers",
+  "past paper": "Past Papers",
+  papers: "Past Papers",
+  archive: "Past Papers",
   resources: "Resources",
   resource: "Resources",
   vault: "Resources",
   files: "Resources",
-  tasks: "Tasks",
-  task: "Tasks",
+  notes: "Resources",
   admin: "Admin",
-  "past papers": "Past Papers",
-  "past paper": "Past Papers",
-  archive: "Past Papers",
-  "study circles": "Study Circles",
-  "study circle": "Study Circles",
-  circles: "Study Circles",
-  groups: "Study Circles",
+  account: "Admin",
 };
 
-/** Stored types vary in case and age ("vault" from an early trigger); this folds them onto one kind. */
+/** Stored types vary in case and age; this folds them onto one kind. Retired kinds read as System. */
 export function notificationKind(type?: string | null): NotificationKind {
   return KIND_ALIASES[(type ?? "").trim().toLowerCase()] ?? "System";
 }
 
-/** The kind as the inbox names it: Messages, Files, Tasks, Admin, Past papers, Circles, System. */
+/** The kind as the inbox names it: Past papers, Vault, Account, ChemSAGE. */
 export function notificationKindLabel(kind: NotificationKind) {
   return notificationLabel(kind);
 }
 
-/** One outline glyph per kind, drawn 16px in muted grey. No tinted circle. */
+/** One outline glyph per kind. */
 export const NOTIFICATION_ICON: Record<NotificationKind, LucideIcon> = {
-  Messages: MessageSquare,
-  Resources: FileText,
-  Tasks: ListChecks,
+  "Past Papers": FileText,
+  Resources: FolderOpen,
   Admin: ShieldCheck,
-  "Past Papers": ScrollText,
-  "Study Circles": Users,
   System: Bell,
 };
 
 const FALLBACK_TITLE: Record<NotificationKind, string> = {
-  Messages: "New message",
-  Resources: "New upload",
-  Tasks: "Task update",
-  Admin: "Admin update",
-  "Past Papers": "New paper",
-  "Study Circles": "Circle update",
+  "Past Papers": "New past paper",
+  Resources: "New in the Vault",
+  Admin: "Account update",
   System: "Update",
 };
 
@@ -112,12 +99,20 @@ export function NotificationRow({
   const Icon = NOTIFICATION_ICON[kind];
   const title = notificationTitle(n);
   const href = safeNotificationLink(n.link);
-  const unread = !n.is_read;
+  const unread = !n.read;
 
   const body = (
     <>
-      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", unread ? "bg-[var(--text)]" : "bg-transparent")} />
-      <Icon size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-[var(--muted)]" />
+      <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", unread ? "bg-[var(--accent)]" : "bg-transparent")} />
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+          unread ? "bg-[var(--pill-accent-bg)] text-[var(--pill-accent-ink)]" : "bg-[var(--surface)] text-[var(--muted)]",
+        )}
+      >
+        <Icon size={16} strokeWidth={1.8} />
+      </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-3">
           <span className={cn("min-w-0 truncate text-sm text-[var(--text)]", unread ? "font-semibold" : "font-normal")}>
@@ -152,7 +147,7 @@ export function NotificationRow({
       <div className="min-h-0 overflow-hidden">
         <div
           className={cn(
-            "group relative flex items-center gap-1 transition-colors duration-[var(--t-ui)] hover:bg-[var(--surface)] focus-within:bg-[var(--surface)]",
+            "group relative flex items-center gap-1 transition-colors duration-[var(--t-hover)] hover:bg-[var(--surface)] focus-within:bg-[var(--surface)]",
             compact ? "min-h-15" : "min-h-18",
           )}
         >
@@ -230,7 +225,7 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
   // Anchor under the bell; on narrow screens the panel spans the viewport minus a gutter
   const top = bellRect ? bellRect.bottom + 8 : 64;
   const right = bellRect ? Math.max(12, window.innerWidth - bellRect.right) : 16;
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
     <>
@@ -242,7 +237,7 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
         role="dialog"
         aria-label="Notifications"
         tabIndex={-1}
-        className="fixed z-[9999] flex w-[calc(100vw-24px)] max-w-[380px] origin-top-right animate-scale-in flex-col overflow-hidden rounded-[var(--radius-card)] bg-[var(--overlay)] shadow-[var(--elev-lg)] outline-none!"
+        className="fixed z-[9999] flex w-[calc(100vw-24px)] max-w-[400px] origin-top-right animate-scale-in flex-col overflow-hidden rounded-[var(--radius-xl)] bg-[var(--overlay)] shadow-[var(--elev-lg)] outline-none!"
         style={{ top, right, maxHeight: "min(70vh, 560px)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -259,7 +254,7 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
         <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden border-t border-[var(--rule)]">
           {notifications.length === 0 ? (
             <div className="p-3">
-              <EmptyState title="No notifications." description="Messages, uploads and deadlines arrive here." />
+              <EmptyState title="You're all caught up." description="New papers and notes for your semester arrive here." />
             </div>
           ) : (
             <ul aria-label="Latest notifications">
@@ -269,7 +264,7 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
                   n={n}
                   compact
                   onOpen={(e) => {
-                    if (!n.is_read) onMarkRead(n.id, e);
+                    if (!n.read) onMarkRead(n.id, e);
                     onClose();
                   }}
                   onMarkRead={(e) => onMarkRead(n.id, e)}
@@ -283,7 +278,7 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
         <Link
           href="/notifications"
           onClick={onClose}
-          className="flex min-h-11 shrink-0 items-center justify-center border-t border-[var(--rule)] text-sm font-medium text-[var(--text)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)]"
+          className="flex min-h-12 shrink-0 items-center justify-center border-t border-[var(--rule)] text-sm font-medium text-[var(--accent-ink)] transition-colors duration-[var(--t-hover)] hover:bg-[var(--hover)]"
         >
           All notifications
         </Link>

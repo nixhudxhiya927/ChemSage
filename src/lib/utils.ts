@@ -2,12 +2,6 @@ export function cn(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
-/** "BS 2025". Empty when either part is missing (the UI then shows the grey missing mark). */
-export function formatBadge(programme?: string, batchYear?: number) {
-  if (!programme || !batchYear) return "";
-  return `${programme} ${batchYear}`;
-}
-
 /** "HH:MM" or "HH:MM:SS" as a 24-hour time without a leading zero: "09:00" becomes "9:00". */
 export function formatTime(value?: string) {
   if (!value) return "";
@@ -39,14 +33,6 @@ export function formatDuration(minutes: number) {
 export function formatDateTime(value?: string) {
   if (!value) return "";
   return `${shortDate(value)}, ${clockTime(value)}`;
-}
-
-export function slugify(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || `group-${Date.now()}`;
 }
 
 export async function fileToText(file: File) {
@@ -115,24 +101,4 @@ export function minutesOf(time?: string) {
   if (!time) return 0;
   const [hour, minute] = time.split(":");
   return Number(hour) * 60 + Number(minute);
-}
-
-/**
- * Human wording for a task's due date ("YYYY-MM-DD"), with a tone the UI can
- * colour: overdue is a failing fact (red words), today and tomorrow are a warning pill.
- */
-export function describeDue(dueDate?: string | null): { label: string; tone: "error" | "warning" | "neutral" } {
-  if (!dueDate) return { label: "No date", tone: "neutral" };
-  const [year, month, day] = dueDate.split("T")[0].split("-").map(Number);
-  const due = new Date(year, month - 1, day);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000);
-
-  if (days < -1) return { label: `${-days} days overdue`, tone: "error" };
-  if (days === -1) return { label: "1 day overdue", tone: "error" };
-  if (days === 0) return { label: "Due today", tone: "warning" };
-  if (days === 1) return { label: "Due tomorrow", tone: "warning" };
-  if (days <= 6) return { label: `Due ${WEEKDAYS[due.getDay()]}`, tone: "neutral" };
-  return { label: `Due ${shortDate(due)}`, tone: "neutral" };
 }

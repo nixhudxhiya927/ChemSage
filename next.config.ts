@@ -49,7 +49,21 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The dev-tools badge floats over page content in previews; the overlay still shows build errors
+  devIndicators: false,
   reactStrictMode: true,
+  // Sections that were renamed or retired keep their old links working
+  async redirects() {
+    return [
+      { source: "/archive", destination: "/papers", permanent: true },
+      { source: "/archive/:path*", destination: "/papers", permanent: true },
+      { source: "/hub/:path*", destination: "/people", permanent: false },
+      { source: "/hub", destination: "/people", permanent: false },
+      { source: "/groups/:path*", destination: "/people", permanent: false },
+      { source: "/groups", destination: "/people", permanent: false },
+      { source: "/tasks", destination: "/dashboard", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

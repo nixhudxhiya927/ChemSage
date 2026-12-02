@@ -34,7 +34,8 @@ export function PageHeader({
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-h1">{title}</h1>
-          {finding ? <p className="mt-1 text-sm text-[var(--muted)]">{finding}</p> : null}
+          {/* A div, since a finding may hold a placeholder or other block content while it loads */}
+          {finding ? <div className="mt-1 text-sm text-[var(--muted)]">{finding}</div> : null}
         </div>
         {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
