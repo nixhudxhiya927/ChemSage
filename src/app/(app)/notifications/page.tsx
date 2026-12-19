@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   NOTIFICATION_KINDS,
+  NotificationGroupHeading,
   NotificationRow,
+  groupRows,
   notificationKind,
   notificationKindLabel,
   type NotificationKind,
@@ -13,17 +15,19 @@ import {
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { EmptyState, ErrorBlock, Skeleton } from "@/components/ui/Feedback";
 import { ChipGroup, type ChipOption } from "@/components/ui/Kit";
+import { announceNotifications, onNotificationChange } from "@/lib/notification-sync";
 import { supabase } from "@/lib/supabase";
 import { clockTime } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 import { ActionsMenu } from "./_parts/ActionsMenu";
-import { groupRows, notificationFinding } from "./_parts/inbox";
+import { notificationFinding } from "./_parts/inbox";
 
 type Filter = "all" | "unread" | NotificationKind;
 type LoadState = "loading" | "ready" | "error";
 
 const UNDO_MS = 5000;
-const COLLAPSE_MS = 180;
+/** As long as a row takes to fold away (--t-ui) */
+const COLLAPSE_MS = 220;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
@@ -54,9 +58,10 @@ function focusPast(id: string) {
 }
 
 /**
- * Notifications: what is unread, and of which kind. Rows sit in time groups on 1px rules in
- * the centred 8 columns; filter chips count the rows in view. Opening a row follows its link
- * and marks it read; Dismiss and Clear read wait 5 s for Undo before anything is deleted.
+ * Notifications: what is unread, and of which kind. A feed of rows in time groups in the
+ * centred 8 columns; filter chips count the rows in view. Opening a row follows its link and
+ * marks it read; Dismiss (a button, or a swipe on a touch screen) and Clear read wait 5 s for
+ * Undo before anything is deleted.
  */
 export default function NotificationsPage() {
   const { profile } = useAuth();
@@ -127,6 +132,16 @@ export default function NotificationsPage() {
     };
   }, [userId]);
 
+  // What the bell's window does to its list happens to this one too
+  useEffect(
+    () =>
+      onNotificationChange(({ read, removed }) => {
+        if (read) setRows((prev) => prev.map((row) => (read.ids.includes(row.id) ? { ...row, read: read.value } : row)));
+        if (removed) setRows((prev) => prev.filter((row) => !removed.includes(row.id)));
+      }),
+    [],
+  );
+
   // A refresh keeps the rows already on screen; only a first load shows the grey rows
   const retry = useCallback(() => {
     setState("loading");
@@ -167,10 +182,7 @@ export default function NotificationsPage() {
     (row: NotificationRowData) => (filter === "all" ? true : filter === "unread" ? !row.read : notificationKind(row.type) === filter),
     [filter],
   );
-  const groups = useMemo(
-    () => groupRows(rows.filter(matches), now).filter((group) => group.rows.some((row) => !hidden.has(row.id))),
-    [rows, matches, now, hidden],
-  );
+  const groups = useMemo(() => groupRows(rows.filter(matches), now), [rows, matches, now]);
   const shownCount = useMemo(() => inView.filter(matches).length, [inView, matches]);
 
   const finding = loaded ? notificationFinding(inView) : null;
@@ -179,6 +191,7 @@ export default function NotificationsPage() {
 
   const setRead = useCallback((ids: string[], isRead: boolean) => {
     setRows((prev) => prev.map((row) => (ids.includes(row.id) ? { ...row, read: isRead } : row)));
+    announceNotifications({ read: { ids, value: isRead } });
   }, []);
 
   const markRead = useCallback(
@@ -223,7 +236,11 @@ export default function NotificationsPage() {
   const removeLater = useCallback((ids: string[], message: string) => {
     if (!ids.length) return;
     ids.forEach(focusPast);
-    setHidden((set) => addAll(set, ids));
+    const hide = (value: boolean) => {
+      setHidden((set) => (value ? addAll(set, ids) : removeAll(set, ids)));
+      announceNotifications({ hidden: { ids, value } });
+    };
+    hide(true);
 
     let settled = false;
     const commit = async () => {
@@ -231,13 +248,14 @@ export default function NotificationsPage() {
       settled = true;
       const { error } = await supabase.from("notifications").delete().in("id", ids);
       if (error) {
-        setHidden((set) => removeAll(set, ids));
+        hide(false);
         toast.error(ids.length === 1 ? "Couldn't dismiss it, so it's back in the list." : "Couldn't clear them, so they're back in the list.");
         return;
       }
       window.setTimeout(() => {
         setRows((prev) => prev.filter((row) => !ids.includes(row.id)));
         setHidden((set) => removeAll(set, ids));
+        announceNotifications({ removed: ids });
       }, COLLAPSE_MS);
     };
 
@@ -248,7 +266,7 @@ export default function NotificationsPage() {
         onClick: () => {
           if (settled) return;
           settled = true;
-          setHidden((set) => removeAll(set, ids));
+          hide(false);
         },
       },
       onAutoClose: () => void commit(),
@@ -350,11 +368,14 @@ export default function NotificationsPage() {
             // One token per id: aria-labelledby splits on spaces ("Earlier this week")
             const groupId = `notification-group-${group.label.toLowerCase().replace(/\s+/g, "-")}`;
             return (
-              <section key={group.label} aria-labelledby={groupId} className="mt-6">
-                <h2 id={groupId} className="text-h2">
-                  {group.label} <span className="tabular font-normal text-[var(--muted)]">{visible}</span>
-                </h2>
-                <ul className="mt-2">
+              // Pulled out by the rows' inset, so their text lines up with the page title
+              <section key={group.label} aria-labelledby={groupId} className="-mx-2">
+                <NotificationGroupHeading empty={visible === 0}>
+                  <h2 id={groupId} className="text-h2 px-2 pb-2 pt-6">
+                    {group.label} <span className="tabular font-normal text-[var(--muted)]">{visible}</span>
+                  </h2>
+                </NotificationGroupHeading>
+                <ul>
                   {group.rows.map((n) => (
                     <NotificationRow
                       key={n.id}
@@ -378,24 +399,20 @@ export default function NotificationsPage() {
   );
 }
 
-/** The list's loading layout: a group heading and two-line rows at their real sizes. */
+/** The list's loading layout: a group heading and feed rows at their real sizes. */
 function LoadingRows() {
   return (
-    <div role="status" aria-label="Loading notifications" className="mt-6">
+    <div role="status" aria-label="Loading notifications" className="pt-6">
       <Skeleton className="h-5 w-16" />
       <ul aria-hidden="true" className="mt-2">
-        {[160, 220, 140, 200, 180].map((width) => (
-          <li key={width} className="flex min-h-18 items-center gap-3 border-b border-[var(--rule)] py-3 pl-2 pr-2 last:border-b-0">
-            <span className="h-1.5 w-1.5 shrink-0" />
-            <Skeleton className="h-4 w-4 shrink-0" />
+        {[260, 340, 220, 300, 280].map((width) => (
+          <li key={width} className="flex min-h-15 items-center gap-3 py-2">
+            <Skeleton className="h-11 w-11 shrink-0 rounded-full!" />
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-3">
-                <span className="block max-w-[60%]" style={{ width }}>
-                  <Skeleton className="h-4 w-full" />
-                </span>
-                <Skeleton className="ml-auto h-3 w-12" />
+              <span className="block max-w-full" style={{ width }}>
+                <Skeleton className="h-4 w-full" />
               </span>
-              <Skeleton className="mt-2 h-4 w-3/4" />
+              <Skeleton className="mt-2 h-3 w-14" />
             </span>
           </li>
         ))}

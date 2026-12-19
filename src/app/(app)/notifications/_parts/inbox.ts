@@ -1,36 +1,6 @@
 import { notificationTitle, type NotificationRowData } from "@/components/notifications/NotificationPortal";
 import { timeAgo } from "@/lib/utils";
 
-/* ═══ Time groups ════════════════════════════════════════════════════════════ */
-
-const GROUPS = ["Today", "Yesterday", "Earlier this week", "Older"] as const;
-type GroupLabel = (typeof GROUPS)[number];
-
-function startOfDay(value: Date) {
-  const day = new Date(value);
-  day.setHours(0, 0, 0, 0);
-  return day;
-}
-
-/** Calendar days back from today: 0 Today, 1 Yesterday, 2 to 6 Earlier this week, then Older. */
-function groupOf(iso: string, now: Date): GroupLabel {
-  const days = Math.round((startOfDay(now).getTime() - startOfDay(new Date(iso)).getTime()) / 86_400_000);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days <= 6) return "Earlier this week";
-  return "Older";
-}
-
-/** Rows in time groups, newest first, with empty groups left out. */
-export function groupRows(rows: NotificationRowData[], now: Date) {
-  const map = new Map<GroupLabel, NotificationRowData[]>();
-  for (const row of rows) {
-    const label = groupOf(row.created_at, now);
-    map.set(label, [...(map.get(label) ?? []), row]);
-  }
-  return GROUPS.filter((label) => map.has(label)).map((label) => ({ label, rows: map.get(label)! }));
-}
-
 /* ═══ The finding under the h1 ═══════════════════════════════════════════════
  * One sentence of 12 words or fewer, computed from the rows:
  * "2 unread; CY1020 End Sem 2025 was added for semester 2."
