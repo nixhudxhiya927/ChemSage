@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Bell, Check, FileText, FolderOpen, ShieldCheck, X, type LucideIcon } from "lucide-react";
 import { EmptyState } from "@/components/ui/Feedback";
 import { IconButton } from "@/components/ui/Button";
+import { useLayer } from "@/components/ui/Layer";
 import { notificationLabel } from "@/lib/labels";
 import { cn, formatDateTime, timeAgo } from "@/lib/utils";
 import type { AppNotification } from "@/lib/types";
@@ -44,7 +45,7 @@ export function notificationKindLabel(kind: NotificationKind) {
 }
 
 /** One outline glyph per kind. */
-export const NOTIFICATION_ICON: Record<NotificationKind, LucideIcon> = {
+const NOTIFICATION_ICON: Record<NotificationKind, LucideIcon> = {
   "Past Papers": FileText,
   Resources: FolderOpen,
   Admin: ShieldCheck,
@@ -65,7 +66,7 @@ export function notificationTitle(n: NotificationRowData) {
 }
 
 /** Internal links only, so a crafted notification can't send people off-site. */
-export function safeNotificationLink(link?: string | null) {
+function safeNotificationLink(link?: string | null) {
   return link && link.startsWith("/") && !link.startsWith("//") ? link : null;
 }
 
@@ -208,16 +209,12 @@ function NotificationPanel({ onClose, notifications, onMarkRead, onMarkAllRead, 
     onCloseRef.current = onClose;
   }, [onClose]);
 
-  // Focus moves into the panel; Esc closes it and focus goes back to the bell.
+  // Focus moves into the panel; Esc closes it (before anything under it) and focus goes back to the bell.
+  useLayer(true, () => onCloseRef.current());
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null;
     panelRef.current?.focus({ preventScroll: true });
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
-    };
-    document.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("keydown", handleKey);
       previouslyFocused?.focus?.({ preventScroll: true });
     };
   }, []);

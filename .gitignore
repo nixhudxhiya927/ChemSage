@@ -41,13 +41,16 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Supabase CLI local state (project refs, pooler URL)
-supabase/.temp/
-
-supabase/backups/
+# Supabase: only the complete schema is in the repository. Everything else in that folder
+# (the roll list, backups, scripts waiting to be run, CLI state) stays on this machine.
+supabase/*
+!supabase/schema.sql
 
 # Local AI assistant tooling
 .agents/
 .claude/
 .taste/
 skills-lock.json
+
+# pdf.js worker and data, copied from node_modules by scripts/copy-pdfjs.mjs
+/public/pdfjs/

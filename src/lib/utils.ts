@@ -96,6 +96,13 @@ export function timeShort(dateStr?: string | Date | null) {
   return timeAgo(dateStr).replace(/ ago$/, "");
 }
 
+/** The same scale for the middle of a sentence: "just now", "3 h ago", "yesterday", "on Monday", "on 27 Nov". */
+export function timeAgoInline(dateStr?: string | Date | null) {
+  const when = timeAgo(dateStr);
+  if (when === "Just now" || when === "Yesterday") return when.toLowerCase();
+  return when && !when.endsWith(" ago") ? `on ${when}` : when;
+}
+
 /** Minutes since midnight for "HH:MM" or "HH:MM:SS". */
 export function minutesOf(time?: string) {
   if (!time) return 0;

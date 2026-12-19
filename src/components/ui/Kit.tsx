@@ -45,7 +45,7 @@ export function PageHeader({
 }
 
 /* ═══ Panel ═══════════════════════════════════════════════════════════════════
- * A tonal panel: #f9f9f9, radius 22, padding 20, no border, no shadow. Its 14/600 title,
+ * A box: white, a thin line around it, small corners, no shadow. Its title,
  * an optional count chip and an action (usually "View all") sit in the header.
  */
 export function Panel({
@@ -131,7 +131,7 @@ export function FigureTile({
     </>
   );
   const classes = cn(
-    "flex min-h-28 flex-col rounded-[var(--radius-card)] bg-[var(--surface)] p-4 sm:min-h-32",
+    "flex min-h-28 flex-col rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4 sm:min-h-32",
     href && "transition-[background-color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] hover:bg-[var(--panel-hover)] active:scale-[0.985]",
     className,
   );
@@ -289,12 +289,12 @@ export function Segmented<T extends string>({
       ref={ref}
       role="radiogroup"
       aria-label={label}
-      className={cn("relative inline-flex h-11 w-max max-w-full items-center rounded-full px-1 shadow-[inset_0_0_0_1px_var(--control)]", className)}
+      className={cn("relative inline-flex h-11 w-max max-w-full items-center rounded-[var(--radius-control)] px-1 shadow-[inset_0_0_0_1px_var(--control)]", className)}
     >
       {box ? (
         <span
           aria-hidden="true"
-          className="absolute top-1 bottom-1 rounded-full bg-[var(--active)] transition-[left,width] duration-[var(--t-ui)] ease-[var(--ease-out)]"
+          className="absolute top-1 bottom-1 rounded-[var(--radius-sm)] bg-[var(--active)] transition-[left,width] duration-[var(--t-ui)] ease-[var(--ease-out)]"
           style={{ left: box.left, width: box.width }}
         />
       ) : null}
@@ -310,7 +310,7 @@ export function Segmented<T extends string>({
             aria-label={option.icon ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
-              "relative z-[1] inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-sm transition-colors duration-[var(--t-ui)]",
+              "relative z-[1] inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-3 text-sm transition-colors duration-[var(--t-ui)]",
               on ? "font-medium text-[var(--text)]" : "text-[var(--muted)] hover:text-[var(--text)]",
             )}
           >

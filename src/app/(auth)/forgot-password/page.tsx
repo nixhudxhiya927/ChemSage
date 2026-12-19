@@ -10,7 +10,7 @@ import { isSmailEmail, normalizeEmail } from "@/lib/rollno";
 
 const supabase = createClientComponentClient();
 const CODE_LENGTH = 6;
-const MIN_PASSWORD = 6;
+const MIN_PASSWORD = 8;
 const RESEND_AFTER = 60;
 
 type Step = "email" | "code" | "done";

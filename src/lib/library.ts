@@ -5,7 +5,7 @@
  * No React in here.
  */
 
-import { isDemoMode, supabase } from "@/lib/supabase";
+import { downloadFile, openFileInNewTab } from "@/lib/files";
 import type { Course, ExamPaper, ResourceItem } from "@/lib/types";
 import { EXAM_TYPES, NOTE_CATEGORIES } from "@/lib/types";
 
@@ -47,15 +47,18 @@ export const LIBRARY = {
   },
 } as const;
 
-/** Bucket limit set in migration 019 (the free plan allows 50 MB per file). */
-export const MAX_FILE_MB = 25;
+/**
+ * The per-file limit until the database answers with its own (app_limits, migration 021,
+ * which admins can change). 50 MB is the most the free plan stores in one file.
+ */
+export const MAX_FILE_MB = 50;
 export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 export const PAGE_SIZE = 30;
 
 export const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export { EXAM_TYPES, NOTE_CATEGORIES };
 
-export const CATEGORY_LABEL: Record<string, string> = {
+const CATEGORY_LABEL: Record<string, string> = {
   Notes: "Notes",
   "Lab Reports": "Lab reports",
   Assignments: "Assignments",
@@ -139,26 +142,75 @@ export const FAMILY_LABEL: Record<FileFamily, string> = {
   other: "File",
 };
 
-/** Drive-style tints for the file badge. Never used for anything but the file type. */
+/** Tints for the file badge, from the theme so they follow light and dark. Only ever the file type. */
 export const FAMILY_TINT: Record<FileFamily, { bg: string; ink: string }> = {
-  pdf: { bg: "#fde8e7", ink: "#c5221f" },
-  image: { bg: "#fde8e7", ink: "#c5221f" },
-  doc: { bg: "#e8f0fe", ink: "#1a5ad7" },
-  slides: { bg: "#fef3d6", ink: "#b06000" },
-  text: { bg: "#eef0f3", ink: "#5f6368" },
-  other: { bg: "#eef0f3", ink: "#5f6368" },
+  pdf: { bg: "var(--pill-negative-bg)", ink: "var(--pill-negative-ink)" },
+  image: { bg: "var(--pill-negative-bg)", ink: "var(--pill-negative-ink)" },
+  doc: { bg: "var(--pill-accent-bg)", ink: "var(--pill-accent-ink)" },
+  slides: { bg: "var(--pill-warning-bg)", ink: "var(--pill-warning-ink)" },
+  text: { bg: "var(--pill-neutral-bg)", ink: "var(--pill-neutral-ink)" },
+  other: { bg: "var(--pill-neutral-bg)", ink: "var(--pill-neutral-ink)" },
 };
 
-export function fileSizeError(file: File) {
-  if (file.size <= MAX_FILE_BYTES) return null;
-  const size = (file.size / 1024 / 1024).toFixed(1).replace(/\.0$/, "");
-  return `This file is ${size} MB. The limit is ${MAX_FILE_MB} MB; try compressing the PDF first.`;
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  doc: "application/msword",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ppt: "application/vnd.ms-powerpoint",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  txt: "text/plain",
+};
+
+/** The content type a file is stored under: the browser's when it knows one, else by extension. */
+export function mimeOf(file: File): string | null {
+  if (file.type) return file.type === "image/jpg" ? "image/jpeg" : file.type;
+  return MIME_BY_EXT[file.name.split(".").pop()?.toLowerCase() ?? ""] ?? null;
 }
 
 export function fileTypeError(kind: LibraryKind, file: File) {
-  const allowed = LIBRARY[kind].mimes as readonly string[];
-  if (!file.type || allowed.includes(file.type)) return null;
+  if (!file.size) return "That file is empty. Choose another.";
+  const type = mimeOf(file);
+  if (type && (LIBRARY[kind].mimes as readonly string[]).includes(type)) return null;
   return `That file type isn't accepted here. Use ${LIBRARY[kind].acceptLabel}.`;
+}
+
+/** The first bytes every file of a type starts with. */
+const SIGNATURES: Record<string, (bytes: Uint8Array) => boolean> = {
+  // A PDF's "%PDF-" may sit a little way in, after junk some tools write first
+  "application/pdf": (bytes) => {
+    for (let i = 0; i + 4 < bytes.length; i++) if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 && bytes[i + 3] === 0x46 && bytes[i + 4] === 0x2d) return true;
+    return false;
+  },
+  "image/jpeg": (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff,
+  "image/png": (bytes) => bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47,
+  "image/webp": (bytes) => bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50,
+};
+const ZIP = (bytes: Uint8Array) => bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05) && (bytes[3] === 0x04 || bytes[3] === 0x06);
+const OLE = (bytes: Uint8Array) => bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+SIGNATURES[MIME_BY_EXT.docx] = ZIP;
+SIGNATURES[MIME_BY_EXT.pptx] = ZIP;
+SIGNATURES[MIME_BY_EXT.doc] = OLE;
+SIGNATURES[MIME_BY_EXT.ppt] = OLE;
+SIGNATURES["text/plain"] = (bytes) => !bytes.includes(0);
+
+/**
+ * Whether the file's first bytes match what its type says: a renamed or damaged file is
+ * caught before it is uploaded, not when someone tries to open it. Null when it looks right.
+ */
+export async function fileContentError(file: File): Promise<string | null> {
+  const check = SIGNATURES[mimeOf(file) ?? ""];
+  if (!check) return null;
+  try {
+    const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    if (check(head)) return null;
+  } catch {
+    return "That file couldn't be read. It may have moved or be open in another program.";
+  }
+  return `This doesn't look like a real ${FAMILY_LABEL[fileFamily(mimeOf(file), file.name)]} file: it may be damaged, or renamed from another type.`;
 }
 
 /** "Quiz 1 notes.pdf" → "Quiz 1 notes" */
@@ -192,29 +244,15 @@ export function storageLocation(fileUrl: string): { bucket: string; path: string
 }
 
 /** A tidy download name: "CY1020 End Sem 2025.pdf" */
-export function downloadName(kind: LibraryKind, item: LibraryItem) {
-  const ext = item.file_url.split("?")[0].split(".").pop()?.toLowerCase();
-  const base = itemName(kind, item).replace(/[\\/:*?"<>|]+/g, " ").trim();
-  return ext && ext.length <= 5 ? `${base}.${ext}` : base;
-}
-
 /**
- * Opens or saves a library file and records it in the person's recent downloads.
- * The count on the file goes up once per person (see record_download in migration 018).
- * Returns the new count, or null when the database did not answer.
+ * Saves a library file (or opens it in a new tab) and records it in the person's recent
+ * downloads. Goes through the fair-use limits; problems show as toasts. The count on the
+ * file goes up once per person. Returns the new count, or null.
  */
 export async function openLibraryFile(kind: LibraryKind, item: LibraryItem, mode: "open" | "download" = "download") {
-  const url =
-    mode === "download" && !isDemoMode && item.file_url.includes("/storage/v1/object/public/")
-      ? `${item.file_url}${item.file_url.includes("?") ? "&" : "?"}download=${encodeURIComponent(downloadName(kind, item))}`
-      : item.file_url;
-  // Open first, inside the click, so the browser does not treat it as a popup
-  // ("noopener" would make window.open return null, so the opener is cut by hand)
-  const opened = window.open(url, "_blank");
-  if (opened) opened.opener = null;
-  else window.location.assign(url);
-
-  const { data, error } = await supabase.rpc("record_download", { p_kind: kind, p_id: item.id });
-  if (error) return null;
-  return typeof data === "number" ? data : null;
+  if (mode === "open") {
+    await openFileInNewTab(kind, item.id, item.file_url);
+    return null;
+  }
+  return downloadFile(kind, item.id, item.file_url);
 }

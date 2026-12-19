@@ -34,7 +34,7 @@ export interface BondClass {
   note?: string;
 }
 
-export interface BondDeadline {
+interface BondDeadline {
   id: string;
   label: string;
   /** Minutes since midnight, or null for "sometime today": drawn on the axis-end tick */
@@ -49,7 +49,7 @@ export function bondKindOf(type?: string | null): BondKind {
   return "Lecture";
 }
 
-export function describeClass(c: BondClass) {
+function describeClass(c: BondClass) {
   const room = c.room ? `, ${c.room}` : "";
   const note = c.note ? `. ${c.note}` : "";
   // Name the kind only when the course name does not already say it ("CY1031 Physical Lab" is a lab)
@@ -127,15 +127,6 @@ export function BondSwatch({ kind, width = 28, className }: { kind: BondKind; wi
   return (
     <svg width={width} height="10" viewBox={`0 0 ${width} 10`} aria-hidden="true" className={className}>
       <BondMark kind={kind} a={3} b={width - 3} at={5} colour="currentColor" />
-    </svg>
-  );
-}
-
-/** A deadline hexagon drawn small: open, done (inner ring) or overdue (red). */
-export function HexSwatch({ state = "open", className }: { state?: BondDeadline["state"]; className?: string }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className={className}>
-      <HexMark cx={7} cy={7} state={state} />
     </svg>
   );
 }
@@ -302,7 +293,7 @@ function axisRange(classes: BondClass[], startHour: number, endHour: number) {
   return [earliest, latest] as const;
 }
 
-export function BondDay({
+function BondDay({
   classes,
   deadlines = [],
   now = null,
@@ -329,7 +320,7 @@ export function BondDay({
   const hide = useCallback(() => setTip(null), [setTip]);
 
   const srList = (
-    <ol id={listId} className="sr-only">
+    <ol id={listId} className="sr-only" aria-label={`Classes on ${dayLabel}`}>
       {sorted.map((c) => (
         <li key={c.id}>{describeClass(c)}</li>
       ))}

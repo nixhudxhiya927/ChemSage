@@ -4,7 +4,7 @@
  */
 
 /** Course code and short name on first mention: "CY1031 Physical Lab". */
-export const COURSE_SHORT: Record<string, string> = {
+const COURSE_SHORT: Record<string, string> = {
   CY1010: "CY1010 Inorganic",
   CY1020: "CY1020 Organic",
   CY1021: "CY1021 Analytical Lab",
@@ -28,14 +28,8 @@ export function courseShort(value?: string | null) {
   return value;
 }
 
-/** Just the part after the code: "Physical Lab" */
-export function courseName(value?: string | null) {
-  const short = courseShort(value);
-  return short.replace(CODE, "").trim() || short;
-}
-
 /** Notification categories as the inbox names them. */
-export const NOTIFICATION_LABEL: Record<string, string> = {
+const NOTIFICATION_LABEL: Record<string, string> = {
   Resources: "Vault",
   "Past Papers": "Past papers",
   Admin: "Account",
@@ -45,20 +39,5 @@ export const NOTIFICATION_LABEL: Record<string, string> = {
 export function notificationLabel(type?: string | null) {
   if (!type) return "";
   return NOTIFICATION_LABEL[type] ?? type;
-}
-
-/** Vault categories in sentence case. */
-export const CATEGORY_LABEL: Record<string, string> = {
-  Notes: "Notes",
-  "Faculty Material": "Faculty material",
-  Assignments: "Assignments",
-  References: "References",
-  Books: "Books",
-  "Lab Reports": "Lab reports",
-};
-
-export function categoryLabel(category?: string | null) {
-  if (!category) return "";
-  return CATEGORY_LABEL[category] ?? category;
 }
 

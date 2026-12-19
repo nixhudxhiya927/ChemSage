@@ -8,7 +8,7 @@ import { EmptyState, ErrorBlock } from "@/components/ui/Feedback";
 import { Missing, RowCard } from "@/components/ui/Kit";
 import { supabase } from "@/lib/supabase";
 import type { AdminAuditLog, Profile } from "@/lib/types";
-import { clockTime, formatDateTime, timeAgo } from "@/lib/utils";
+import { clockTime, formatDateTime, timeAgo, timeAgoInline } from "@/lib/utils";
 import { firstNameOf, plural } from "./data";
 import { ReadOnlyField, RowIcon, RowSkeletons, SettingsSection, SettingsStack } from "./parts";
 
@@ -112,7 +112,7 @@ export default function AdminTab({ profile }: { profile: Profile }) {
 
       <SettingsSection
         title="Moderation history"
-        summary={logs ? (logs.length ? `${plural(logs.length, "action")}, the latest ${timeAgo(logs[0].created_at).replace(/^(Yesterday|Just now)$/, (word) => word.toLowerCase())}.` : `No actions on ${first}'s account.`) : undefined}
+        summary={logs ? (logs.length ? `${plural(logs.length, "action")}, the latest ${timeAgoInline(logs[0].created_at)}.` : `No actions on ${first}'s account.`) : undefined}
       >
         {error && !logs ? (
           <ErrorBlock what="moderation history" lastUpdated={updatedAt ? clockTime(updatedAt) : undefined} onRetry={retry} />

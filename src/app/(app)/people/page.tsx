@@ -184,7 +184,7 @@ function Directory({ meId }: { meId: string }) {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search by name or roll number"
             aria-label="Search people"
-            className="h-12 w-full rounded-full bg-[var(--surface)] pl-11 pr-12 text-[15px] text-[var(--text)] outline-none transition-shadow duration-[var(--t-hover)] placeholder:text-[var(--faint)] focus:bg-[var(--ground)] focus:shadow-[inset_0_0_0_2px_var(--accent)] [&::-webkit-search-cancel-button]:hidden"
+            className="h-12 w-full rounded-[var(--radius-control)] bg-[var(--surface)] pl-11 pr-12 text-[15px] text-[var(--text)] outline-none transition-shadow duration-[var(--t-hover)] placeholder:text-[var(--faint)] focus:bg-[var(--ground)] focus:shadow-[inset_0_0_0_2px_var(--accent)] [&::-webkit-search-cancel-button]:hidden"
           />
           {query ? (
             <button
@@ -267,7 +267,7 @@ function PersonCard({ person, phone, isMe }: { person: Person; phone?: { phone: 
     .join(" · ");
 
   return (
-    <article className="flex h-full flex-col rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--raised)] p-4 transition-[border-color,box-shadow] duration-[var(--t-hover)] hover:border-[var(--control)] hover:shadow-[var(--elev-md)]">
+    <article className="flex h-full flex-col rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--raised)] p-4 transition-[border-color] duration-[var(--t-hover)] hover:border-[var(--control-strong)]">
       <Link href={`/profile/${person.id}`} className="pressable -m-2 flex items-center gap-3 rounded-[var(--radius-inner)] p-2">
         <Avatar name={person.name} src={person.avatar_url} size={48} />
         <span className="min-w-0 flex-1">
@@ -334,7 +334,7 @@ function PeopleSkeleton() {
             </span>
           </div>
           <Skeleton className="mt-5 h-3 w-3/4" />
-          <Skeleton className="mt-3 h-8 w-40 rounded-full" />
+          <Skeleton className="mt-3 h-8 w-40 rounded-[var(--radius-control)]" />
         </div>
       ))}
     </div>

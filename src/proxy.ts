@@ -85,7 +85,8 @@ export const config = {
      * - favicon.ico (favicon file)
      * - api (API routes)
      * - images/assets
+     * - media (avatars and banners) and pdfjs (the PDF viewer's worker and data files)
      */
-    '/((?!_next/static|_next/image|favicon.ico|api|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api|media/|pdfjs/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mjs|wasm|bcmap|pfb|icc)$).*)',
   ],
 };

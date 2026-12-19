@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
+import { Portal, layerRoot, useAnchored, useLayer, useOutsidePress } from "@/components/ui/Layer";
 import { supabase } from "@/lib/supabase";
 import { COURSE_CODE_PATTERN, SEMESTERS, courseLabel, normaliseCode } from "@/lib/library";
 import type { Course } from "@/lib/types";
@@ -29,20 +30,24 @@ export function CoursePicker({
   inputId?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [root, setRoot] = useState<Element | null>(null);
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const selected = courses.find((course) => course.code === value) ?? null;
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  /** Opens the list, floating above the dialog it is in (never clipped by it). */
+  const show = () => {
+    if (!open) setRoot(layerRoot(wrapRef.current));
+    setOpen(true);
+  };
+
+  useLayer(open, () => setOpen(false));
+  useOutsidePress(open, [wrapRef, panelRef], () => setOpen(false));
+  useAnchored(open, fieldRef, panelRef, { matchWidth: true, maxHeight: 360 });
 
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase().replace(/\s+/g, "");
@@ -75,7 +80,7 @@ export function CoursePicker({
 
   return (
     <div ref={wrapRef} className="relative">
-      <div className="relative">
+      <div ref={fieldRef} className="relative">
         <Input
           id={inputId}
           role="combobox"
@@ -86,21 +91,23 @@ export function CoursePicker({
           placeholder={selected ? courseLabel(selected) : "Search by code or name, e.g. CY1020"}
           value={open ? query : selected ? courseLabel(selected) : ""}
           onFocus={() => {
-            setOpen(true);
+            show();
             setQuery("");
           }}
           onChange={(event) => {
             setQuery(event.target.value);
-            setOpen(true);
+            show();
           }}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setOpen(false);
             if (event.key === "Enter") {
               event.preventDefault();
               if (matches[0]) {
                 onChange(matches[0]);
                 setOpen(false);
-              } else if (canAdd) setAdding(true);
+              } else if (canAdd) {
+                setOpen(false);
+                setAdding(true);
+              }
             }
           }}
           className="pr-16"
@@ -116,36 +123,45 @@ export function CoursePicker({
       </div>
 
       {open ? (
-        <div className="absolute left-0 right-0 top-full z-50 mt-1.5 animate-scale-in overflow-hidden rounded-[var(--radius-lg)] bg-[var(--overlay)] shadow-[var(--elev-lg)]">
-          <ul id={listId} role="listbox" className="max-h-64 overflow-y-auto py-1.5">
-            {matches.length === 0 ? <li className="px-4 py-3 text-sm text-[var(--muted)]">No course matches “{query}”.</li> : null}
-            {matches.map((course) => (
-              <li key={course.code} role="option" aria-selected={course.code === value}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onChange(course);
-                    setOpen(false);
-                  }}
-                  className="flex min-h-10 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--hover)]"
-                >
-                  <span className="w-16 shrink-0 font-medium tabular text-[var(--text)]">{course.code}</span>
-                  <span className="min-w-0 flex-1 truncate text-[var(--muted)]">{course.name !== course.code ? course.name : "No name yet"}</span>
-                  {course.semester ? <span className="shrink-0 text-xs text-[var(--faint)]">Sem {course.semester}</span> : null}
-                  {course.code === value ? <Check size={15} className="shrink-0 text-[var(--accent)]" /> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="flex min-h-11 w-full items-center gap-2.5 border-t border-[var(--rule)] px-4 text-left text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--hover)]"
+        <Portal container={root}>
+          <div
+            ref={panelRef}
+            style={{ position: "fixed", top: 0, left: 0 }}
+            className="z-[100] flex animate-scale-in flex-col overflow-hidden rounded-[var(--radius-lg)] bg-[var(--overlay)] shadow-[var(--elev-lg)]"
           >
-            <Plus size={16} />
-            {canAdd ? `Add ${typedCode} as a new course` : "Course not listed? Add it"}
-          </button>
-        </div>
+            <ul id={listId} role="listbox" className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
+              {matches.length === 0 ? <li className="px-4 py-3 text-sm text-[var(--muted)]">No course matches “{query}”.</li> : null}
+              {matches.map((course) => (
+                <li key={course.code} role="option" aria-selected={course.code === value}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(course);
+                      setOpen(false);
+                    }}
+                    className="flex min-h-10 w-full items-center gap-3 px-4 py-2 text-left text-sm hover:bg-[var(--hover)]"
+                  >
+                    <span className="w-16 shrink-0 font-medium tabular text-[var(--text)]">{course.code}</span>
+                    <span className="min-w-0 flex-1 truncate text-[var(--muted)]">{course.name !== course.code ? course.name : "No name yet"}</span>
+                    {course.semester ? <span className="shrink-0 text-xs text-[var(--faint)]">Sem {course.semester}</span> : null}
+                    {course.code === value ? <Check size={15} className="shrink-0 text-[var(--accent)]" /> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setAdding(true);
+              }}
+              className="flex min-h-11 w-full shrink-0 items-center gap-2.5 border-t border-[var(--rule)] px-4 text-left text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--hover)]"
+            >
+              <Plus size={16} />
+              {canAdd ? `Add ${typedCode} as a new course` : "Course not listed? Add it"}
+            </button>
+          </div>
+        </Portal>
       ) : null}
     </div>
   );

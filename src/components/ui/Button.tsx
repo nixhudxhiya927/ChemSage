@@ -6,17 +6,16 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-ghost" | "
 type Size = "sm" | "md" | "lg";
 
 /*
- * Every button is a 44px box (the hit area). The visible pill is drawn inside it with a
+ * Every button is a 44px box (the hit area). The visible button is drawn inside it with a
  * transparent border and background-clip, so a "38px" button looks 38px and still takes a
- * 44px tap. The secondary edge is an inset ring on the visible pill, not a border.
+ * 44px tap. Primary is the one blue; secondary is a flat grey fill; both carry bold labels.
  */
 const base =
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-full border-transparent bg-clip-padding font-medium transition-[background-color,box-shadow,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50";
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius-control)] border-transparent bg-clip-padding font-semibold transition-[background-color,box-shadow,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50";
 
 const variants: Record<Variant, string> = {
   primary: "bg-[var(--primary)] text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]",
-  secondary:
-    "bg-[var(--ground)] text-[var(--text)] shadow-[inset_0_0_0_1px_var(--control)] hover:bg-[var(--hover)] hover:shadow-[inset_0_0_0_1px_var(--control-strong)]",
+  secondary: "bg-[var(--button)] text-[var(--text)] hover:bg-[var(--button-hover)]",
   ghost: "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
   danger: "bg-[var(--negative)] text-[var(--primary-ink)] hover:brightness-110",
   "danger-ghost": "text-[var(--negative)] hover:bg-[var(--pill-negative-bg)]",

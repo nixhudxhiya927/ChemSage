@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Bell, LogOut, Shield, User, Users } from "lucide-react";
 import { ThemeMenuItem } from "@/components/theme/ThemeToggle";
 import { Avatar } from "@/components/ui/Avatar";
+import { Portal, useAnchored, useLayer, useOutsidePress } from "@/components/ui/Layer";
 import { useAuth } from "@/providers/AuthProvider";
 
 const itemClass =
@@ -16,27 +17,23 @@ export function AccountMenu() {
   const router = useRouter();
   const { profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  // The card floats in the top layer, above the page and any open panel, and scrolls on a short screen
+  useLayer(open, () => {
+    setOpen(false);
+    buttonRef.current?.focus({ preventScroll: true });
+  });
+  useOutsidePress(open, [buttonRef, cardRef], () => setOpen(false));
+  useAnchored(open, buttonRef, cardRef, { align: "end", gap: 8, maxHeight: 640 });
 
   if (!profile) return null;
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div className="relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-haspopup="dialog"
@@ -48,56 +45,60 @@ export function AccountMenu() {
       </button>
 
       {open ? (
-        <div
-          role="dialog"
-          aria-label="Account"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(21rem,calc(100vw-1.5rem))] origin-top-right animate-scale-in rounded-[var(--radius-xl)] bg-[var(--overlay)] p-2 shadow-[var(--elev-lg)]"
-        >
-          <div className="flex flex-col items-center rounded-[var(--radius-lg)] bg-[var(--surface)] px-4 pb-4 pt-5 text-center">
-            <Avatar name={profile.name} src={profile.avatar_url} size={64} />
-            <p className="mt-3 text-base font-semibold">{profile.name}</p>
-            <p className="text-sm text-[var(--muted)]">
-              <span className="tabular">{profile.roll_no}</span>
-              {profile.email ? <span className="block truncate text-xs">{profile.email}</span> : null}
-            </p>
-            <Link
-              href={`/profile/${profile.id}?tab=details`}
-              onClick={() => setOpen(false)}
-              className="pressable mt-3 inline-flex min-h-11 items-center rounded-full border-[4px] border-transparent bg-[var(--ground)] bg-clip-padding px-5 text-sm font-medium text-[var(--accent-ink)] shadow-[inset_0_0_0_1px_var(--control)] hover:bg-[var(--hover)]"
-            >
-              Manage your profile
-            </Link>
-          </div>
-
-          <div className="mt-1.5 space-y-0.5">
-            <Link href={`/profile/${profile.id}`} onClick={() => setOpen(false)} className={itemClass}>
-              <User size={18} className="text-[var(--muted)]" /> Your profile
-            </Link>
-            <Link href="/people" onClick={() => setOpen(false)} className={itemClass}>
-              <Users size={18} className="text-[var(--muted)]" /> People
-            </Link>
-            <Link href="/notifications" onClick={() => setOpen(false)} className={itemClass}>
-              <Bell size={18} className="text-[var(--muted)]" /> Notifications
-            </Link>
-            {profile.role === "admin" ? (
-              <Link href="/admin" onClick={() => setOpen(false)} className={itemClass}>
-                <Shield size={18} className="text-[var(--muted)]" /> Admin
+        <Portal>
+          <div
+            ref={cardRef}
+            role="dialog"
+            aria-label="Account"
+            style={{ position: "fixed", top: 0, left: 0 }}
+            className="z-[100] w-[min(21rem,calc(100vw-1.5rem))] animate-scale-in overflow-y-auto overscroll-contain rounded-[var(--radius-xl)] bg-[var(--overlay)] p-2 shadow-[var(--elev-lg)]"
+          >
+            <div className="flex flex-col items-center rounded-[var(--radius-lg)] bg-[var(--surface)] px-4 pb-4 pt-5 text-center">
+              <Avatar name={profile.name} src={profile.avatar_url} size={64} />
+              <p className="mt-3 text-base font-semibold">{profile.name}</p>
+              <p className="text-sm text-[var(--muted)]">
+                <span className="tabular">{profile.roll_no}</span>
+                {profile.email ? <span className="block truncate text-xs">{profile.email}</span> : null}
+              </p>
+              <Link
+                href={`/profile/${profile.id}?tab=details`}
+                onClick={() => setOpen(false)}
+                className="pressable mt-3 inline-flex min-h-11 items-center rounded-[var(--radius-control)] border-[4px] border-transparent bg-[var(--ground)] bg-clip-padding px-5 text-sm font-medium text-[var(--accent-ink)] shadow-[inset_0_0_0_1px_var(--control)] hover:bg-[var(--hover)]"
+              >
+                Manage your profile
               </Link>
-            ) : null}
-            <ThemeMenuItem className="rounded-[var(--radius-md)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:text-[var(--muted)]" />
-            <button
-              type="button"
-              onClick={async () => {
-                setOpen(false);
-                await signOut();
-                router.push("/");
-              }}
-              className={itemClass}
-            >
-              <LogOut size={18} className="text-[var(--muted)]" /> Sign out
-            </button>
+            </div>
+
+            <div className="mt-1.5 space-y-0.5">
+              <Link href={`/profile/${profile.id}`} onClick={() => setOpen(false)} className={itemClass}>
+                <User size={18} className="text-[var(--muted)]" /> Your profile
+              </Link>
+              <Link href="/people" onClick={() => setOpen(false)} className={itemClass}>
+                <Users size={18} className="text-[var(--muted)]" /> People
+              </Link>
+              <Link href="/notifications" onClick={() => setOpen(false)} className={itemClass}>
+                <Bell size={18} className="text-[var(--muted)]" /> Notifications
+              </Link>
+              {profile.role === "admin" ? (
+                <Link href="/admin" onClick={() => setOpen(false)} className={itemClass}>
+                  <Shield size={18} className="text-[var(--muted)]" /> Admin
+                </Link>
+              ) : null}
+              <ThemeMenuItem className="rounded-[var(--radius-md)] px-3 text-sm text-[var(--text)] hover:bg-[var(--hover)] [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:text-[var(--muted)]" />
+              <button
+                type="button"
+                onClick={async () => {
+                  setOpen(false);
+                  await signOut();
+                  router.push("/");
+                }}
+                className={itemClass}
+              >
+                <LogOut size={18} className="text-[var(--muted)]" /> Sign out
+              </button>
+            </div>
           </div>
-        </div>
+        </Portal>
       ) : null}
     </div>
   );

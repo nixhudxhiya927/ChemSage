@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createDemoDatabase, DEMO_USER_ID, type DemoDatabase, type DemoRow } from "./data";
+import { DEMO_QUOTA } from "@/lib/quota";
 
 const SESSION_KEY = "chemsage-demo-signed-in";
 
@@ -61,6 +62,10 @@ function deriveRow(table: string, row: DemoRow, isInsert: boolean) {
     if (table === "profile_contacts") row.phone_visible ??= true;
     if (table === "notifications") row.read ??= false;
     if (table === "downloads") row.downloaded_at ??= now;
+    if (table === "library_folders") {
+      row.created_by ??= DEMO_USER_ID;
+      row.created_at ??= now;
+    }
   } else if (table === "exam_papers" || table === "resources" || table === "profile_contacts") {
     row.updated_at = new Date().toISOString();
   }
@@ -510,7 +515,9 @@ class DemoClient {
       this.notifyAuth("SIGNED_IN");
       return { data: { session: this.session, user: this.session?.user ?? null }, error: null };
     },
-    signOut: async () => {
+    signOut: async (options?: { scope?: "global" | "local" | "others" }) => {
+      // The sample account has no other devices to sign out
+      if (options?.scope === "others") return { error: null };
       this.signedIn = false;
       this.notifyAuth("SIGNED_OUT");
       return { error: null };
@@ -632,6 +639,61 @@ class DemoClient {
           if (args.new_role !== undefined) profile.role = args.new_role;
         }
         return { data: true, error: null };
+      }
+      case "my_quota":
+        return { data: DEMO_QUOTA, error: null };
+      case "my_sessions":
+        return { data: [], error: null };
+      case "revoke_my_session":
+        return { data: true, error: null };
+      case "library_tree": {
+        const isPaper = args.p_kind === "paper";
+        const rows = isPaper ? db.exam_papers : db.resources;
+        const folders = db.library_folders.filter((folder) => folder.kind === args.p_kind);
+        const used = new Set([...rows.map((row) => row.course_code), ...folders.map((folder) => folder.course_code)].filter(Boolean));
+        return {
+          data: {
+            unfiled: rows.filter((row) => !row.course_code).length,
+            courses: db.courses
+              .filter((course) => used.has(course.code))
+              .sort((a, b) => (Number(a.semester) || 99) - (Number(b.semester) || 99) || String(a.code).localeCompare(String(b.code)))
+              .map((course) => ({
+                code: course.code,
+                name: course.name,
+                semester: course.semester,
+                files: rows.filter((row) => row.course_code === course.code).length,
+                loose: rows.filter((row) => row.course_code === course.code && !row.folder_id).length,
+                folders: folders
+                  .filter((folder) => folder.course_code === course.code)
+                  .map((folder) => ({ id: folder.id, name: folder.name, created_by: folder.created_by, files: rows.filter((row) => row.folder_id === folder.id).length })),
+              })),
+          },
+          error: null,
+        };
+      }
+      case "move_library_item": {
+        const table = args.p_kind === "paper" ? "exam_papers" : "resources";
+        const item = db[table].find((row) => row.id === args.p_id);
+        if (!item) return { data: null, error: { message: "That file is no longer in the library." } };
+        const course = db.courses.find((row) => row.code === args.p_course);
+        const at = new Date().toISOString();
+        const from = { course: item.course_code ?? null, folder: null, semester: item.semester ?? null };
+        item.course_code = args.p_course ?? null;
+        item.folder_id = args.p_folder ?? null;
+        item.semester = args.p_semester ?? course?.semester ?? item.semester;
+        item.moved_by = userId;
+        item.moved_at = at;
+        const folderName = db.library_folders.find((folder) => folder.id === item.folder_id)?.name ?? null;
+        db.library_activity.push({
+          id: db.library_activity.length + 1,
+          kind: args.p_kind,
+          item_id: item.id,
+          actor_id: userId,
+          action: "moved",
+          details: { from, to: { course: item.course_code, folder: folderName, semester: item.semester } },
+          at,
+        });
+        return { data: { id: item.id, course_code: item.course_code, folder_id: item.folder_id, semester: item.semester, moved_by: userId, moved_at: at }, error: null };
       }
       case "get_orphan_users":
         return { data: [], error: null };

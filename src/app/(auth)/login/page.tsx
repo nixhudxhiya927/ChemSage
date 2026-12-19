@@ -11,10 +11,20 @@ import { normalizeEmail } from "@/lib/rollno";
 
 const supabase = createClientComponentClient();
 
-/** Only same-site paths are honoured, so `?next=` can't send people elsewhere. */
+/**
+ * Only pages on this site are honoured, so `?next=` can't send people elsewhere. A browser
+ * reads "//host" and "/\host" as another site, so the path is resolved the way the browser
+ * resolves it and its origin compared.
+ */
 function nextDestination() {
   const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  if (!next || !/^\/(?![/\\])/.test(next)) return "/dashboard";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : "/dashboard";
+  } catch {
+    return "/dashboard";
+  }
 }
 
 export default function LoginPage() {

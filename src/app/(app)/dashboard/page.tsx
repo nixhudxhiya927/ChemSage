@@ -10,7 +10,7 @@ import { requestNew } from "@/lib/intent";
 import { currentSemester, openLibraryFile, paperName, semesterLabel, type LibraryKind } from "@/lib/library";
 import { supabase } from "@/lib/supabase";
 import type { DownloadRecord, ExamPaper, ResourceItem, ScheduleEntry } from "@/lib/types";
-import { cn, formatTime, longDate, minutesOf, timeAgo, weekdayName } from "@/lib/utils";
+import { cn, formatTime, longDate, minutesOf, timeAgo, timeAgoInline, weekdayName } from "@/lib/utils";
 import { useAuth } from "@/providers/AuthProvider";
 
 interface Contributions {
@@ -128,7 +128,7 @@ export default function DashboardPage() {
         <button
           type="button"
           onClick={() => requestNew("/papers", router.push)}
-          className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[var(--primary)] px-5 text-sm font-medium text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
+          className="pressable inline-flex h-11 items-center gap-2 rounded-[var(--radius-control)] bg-[var(--primary)] px-5 text-sm font-medium text-[var(--primary-ink)] hover:bg-[var(--primary-hover)]"
         >
           <FilePlus2 size={17} /> Contribute a paper
         </button>
@@ -140,9 +140,9 @@ export default function DashboardPage() {
           <Link
             key={item.href}
             href={item.href}
-            className="pressable group flex items-center gap-4 rounded-[var(--radius-card)] bg-[var(--surface)] p-4 hover:bg-[var(--panel-hover)]"
+            className="pressable group flex items-center gap-4 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4 hover:bg-[var(--panel-hover)]"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--ground)] text-[var(--accent)] shadow-[var(--elev-sm)]">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--accent)]">
               <item.icon size={21} strokeWidth={1.8} />
             </span>
             <span className="min-w-0 flex-1">
@@ -154,7 +154,7 @@ export default function DashboardPage() {
         ))}
       </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* Recent downloads */}
         <Section title="Recent downloads" action={{ href: "/papers", label: "Browse papers" }}>
           {downloads === null ? (
@@ -207,7 +207,7 @@ export default function DashboardPage() {
                   ["Vault files", mine.notes],
                   ["Downloads", mine.downloads],
                 ].map(([label, value]) => (
-                  <div key={label as string} className="rounded-[var(--radius-inner)] bg-[var(--ground)] px-3 py-3 shadow-[var(--elev-sm)]">
+                  <div key={label as string} className="rounded-[var(--radius-inner)] bg-[var(--surface)] px-3 py-3">
                     <dt className="text-xs text-[var(--muted)]">{label}</dt>
                     <dd className="text-kpi mt-0.5 text-[26px] leading-8">{Number(value).toLocaleString("en-IN")}</dd>
                   </div>
@@ -228,7 +228,7 @@ export default function DashboardPage() {
                         <FileBadge item={item} size={36} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-[var(--text)]">{kind === "paper" ? paperName(item as ExamPaper) : (item as ResourceItem).title}</span>
-                          <span className="block truncate text-xs text-[var(--muted)]">Added {timeAgo(item.created_at).toLowerCase()}</span>
+                          <span className="block truncate text-xs text-[var(--muted)]">Added {timeAgoInline(item.created_at)}</span>
                         </span>
                         <span className="shrink-0 text-xs tabular text-[var(--muted)]">
                           {item.download_count} <Download size={12} className="inline align-[-1px]" aria-label="downloads" />
@@ -260,8 +260,8 @@ export default function DashboardPage() {
                 <li
                   key={entry.id}
                   className={cn(
-                    "flex items-center gap-3 rounded-[var(--radius-inner)] bg-[var(--ground)] px-4 py-3 shadow-[var(--elev-sm)]",
-                    live && "shadow-[inset_3px_0_0_var(--accent),var(--elev-sm)]",
+                    "flex items-center gap-3 rounded-[var(--radius-inner)] bg-[var(--surface)] px-4 py-3",
+                    live && "shadow-[inset_3px_0_0_var(--accent)]",
                     past && "opacity-60",
                   )}
                 >
@@ -285,7 +285,7 @@ export default function DashboardPage() {
 
 function Section({ title, action, children }: { title: string; action?: { href: string; label: string }; children: React.ReactNode }) {
   return (
-    <section className="rounded-[var(--radius-card)] bg-[var(--surface)] p-4 sm:p-5">
+    <section className="min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-3 px-1">
         <h2 className="text-h2">{title}</h2>
         {action ? (

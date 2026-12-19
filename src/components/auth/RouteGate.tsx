@@ -7,11 +7,11 @@ import { LoadingCard, LockedScreen } from "@/components/ui/Feedback";
 import { Button } from "@/components/ui/Button";
 
 function FullScreen({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--bg-base)]">{children}</div>;
+  return <div className="flex min-h-dvh w-full items-center justify-center bg-[var(--ground)]">{children}</div>;
 }
 
 export function AppRouteGate({ children }: { children: React.ReactNode }) {
-  const { loading, session, profile, signOut } = useAuth();
+  const { loading, session, profile, signOut, refreshProfile } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -43,7 +43,26 @@ export function AppRouteGate({ children }: { children: React.ReactNode }) {
     </Button>
   );
 
-  if (profile && profile.status === "pending") {
+  // Signed in, but no profile came back: the connection dropped, or the account was removed.
+  // Nothing in the workspace can work without it, so say so instead of drawing a broken page.
+  if (!profile) {
+    return (
+      <FullScreen>
+        <LockedScreen
+          title="Your account didn’t load"
+          description="The connection may have dropped, or this account is no longer on ChemSAGE. Try again, or sign out and back in."
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => void refreshProfile()}>Try again</Button>
+              {leave}
+            </div>
+          }
+        />
+      </FullScreen>
+    );
+  }
+
+  if (profile.status === "pending") {
     return (
       <FullScreen>
         <LockedScreen
@@ -55,7 +74,7 @@ export function AppRouteGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (profile && profile.status === "banned") {
+  if (profile.status === "banned") {
     return (
       <FullScreen>
         <LockedScreen

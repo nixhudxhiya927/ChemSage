@@ -21,7 +21,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         <main className="flex flex-1 items-start justify-center px-[var(--page-pad)] pb-10 pt-4 sm:items-center sm:pt-0">
-          <div className="w-full max-w-[440px] animate-scale-in sm:rounded-[var(--radius-3xl)] sm:border sm:border-[var(--border)] sm:bg-[var(--ground)] sm:px-10 sm:py-10 sm:shadow-[var(--elev-md)]">
+          <div className="w-full max-w-[440px] animate-scale-in sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--border)] sm:bg-[var(--ground)] sm:px-10 sm:py-10">
             <div className="mb-6 flex justify-center">
               <LogoMark size={44} />
             </div>

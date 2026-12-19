@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Copy, Download, ExternalLink, FileImage, FileText, FileType2, File as FileIcon, MoreVertical, Pencil, Presentation, Trash2 } from "lucide-react";
+import { CheckCircle2, Copy, Download, ExternalLink, Eye, FileImage, FileText, FileType2, File as FileIcon, FolderInput, MoreVertical, Pencil, Presentation, Trash2 } from "lucide-react";
 import { Popover, MenuDivider, MenuItem } from "@/components/ui/Menu";
 import {
   FAMILY_LABEL,
@@ -45,13 +45,14 @@ export function FileBadge({ item, size = 40 }: { item: Pick<LibraryItem, "file_t
 export function rowTitle(kind: LibraryKind, item: LibraryItem) {
   if (kind === "paper") {
     const paper = item as ExamPaper;
-    return paper.course_code && paper.title !== paper.course_code ? `${paper.course_code} ${paper.title}` : paper.title;
+    // The code leads, unless the title already starts with it
+    return paper.course_code && !paper.title.toUpperCase().startsWith(paper.course_code.toUpperCase()) ? `${paper.course_code} ${paper.title}` : paper.title;
   }
   return (item as ResourceItem).title;
 }
 
 /** Line 2 of a row: the facts you filter by. */
-export function rowMeta(kind: LibraryKind, item: LibraryItem) {
+function rowMeta(kind: LibraryKind, item: LibraryItem) {
   if (kind === "paper") {
     const paper = item as ExamPaper;
     return [paper.exam_type, String(paper.year), semesterLabel(paper.semester, true), paper.faculty].filter(Boolean).join(" · ");
@@ -60,8 +61,10 @@ export function rowMeta(kind: LibraryKind, item: LibraryItem) {
   return [categoryLabel(note.category), note.course_code, semesterLabel(note.semester, true), note.faculty].filter(Boolean).join(" · ");
 }
 
-export interface RowActions {
+interface RowActions {
   onOpen: (item: LibraryItem) => void;
+  onPreview?: (item: LibraryItem) => void;
+  onMove?: (item: LibraryItem) => void;
   onDownload: (item: LibraryItem, mode: "open" | "download") => void;
   onCopyLink: (item: LibraryItem) => void;
   onEdit?: (item: LibraryItem) => void;
@@ -72,7 +75,7 @@ export function LibraryHeaderRow({ kind }: { kind: LibraryKind }) {
   return (
     <div
       role="row"
-      className="hidden h-10 items-center gap-4 border-b border-[var(--border)] px-3 text-xs font-medium text-[var(--muted)] md:grid md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_5.5rem]"
+      className="hidden h-10 items-center gap-4 border-b border-[var(--border)] px-3 text-xs font-medium text-[var(--muted)] md:grid md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_8rem]"
     >
       <span role="columnheader">Name</span>
       <span role="columnheader">Uploaded by</span>
@@ -109,7 +112,7 @@ export function FileRow({
       role="row"
       aria-selected={selected}
       className={cn(
-        "group relative grid min-h-[4.25rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-[var(--radius-md)] px-3 transition-colors duration-[var(--t-press)] md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_5.5rem]",
+        "group relative grid min-h-[4.25rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-[var(--radius-md)] px-3 transition-colors duration-[var(--t-press)] md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_8rem]",
         selected ? "bg-[var(--active)]" : "hover:bg-[var(--hover)]",
       )}
     >
@@ -126,6 +129,7 @@ export function FileRow({
           <p className="truncate text-xs text-[var(--muted)]">
             {rowMeta(kind, item)}
             <span className="md:hidden">{item.uploader?.name ? ` · ${item.uploader.name}` : ""}</span>
+            {item.mover && item.moved_by !== item.uploaded_by ? <span className="hidden md:inline">{` · moved by ${item.mover.name}`}</span> : null}
           </p>
         </div>
       </div>
@@ -141,12 +145,23 @@ export function FileRow({
       </div>
 
       <div role="cell" className="relative flex items-center justify-end">
+        {actions.onPreview ? (
+          <button
+            type="button"
+            onClick={() => actions.onPreview?.(item)}
+            aria-label={`Preview ${title}`}
+            title="Preview"
+            className="pressable hidden h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--button-hover)] hover:text-[var(--text)] sm:flex"
+          >
+            <Eye size={18} />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => actions.onDownload(item, "download")}
           aria-label={`Download ${title}`}
           title="Download"
-          className="pressable flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--ground)] hover:text-[var(--accent)] hover:shadow-[var(--elev-sm)]"
+          className="pressable flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--button-hover)] hover:text-[var(--accent)]"
         >
           <Download size={18} />
         </button>
@@ -161,7 +176,7 @@ export function FileRow({
               aria-haspopup="menu"
               aria-expanded={open}
               aria-label={`More actions for ${title}`}
-              className="pressable flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--ground)] hover:text-[var(--text)] hover:shadow-[var(--elev-sm)]"
+              className="pressable flex h-10 w-10 items-center justify-center rounded-full text-[var(--muted)] hover:bg-[var(--button-hover)] hover:text-[var(--text)]"
             >
               <MoreVertical size={18} />
             </button>
@@ -169,6 +184,11 @@ export function FileRow({
         >
           {(close) => (
             <>
+              {actions.onPreview ? (
+                <MenuItem icon={<Eye size={16} />} onSelect={() => (close(), actions.onPreview?.(item))}>
+                  Preview
+                </MenuItem>
+              ) : null}
               <MenuItem icon={<ExternalLink size={16} />} onSelect={() => (close(), actions.onDownload(item, "open"))}>
                 Open in a new tab
               </MenuItem>
@@ -178,6 +198,11 @@ export function FileRow({
               <MenuItem icon={<Copy size={16} />} onSelect={() => (close(), actions.onCopyLink(item))}>
                 Copy link
               </MenuItem>
+              {actions.onMove ? (
+                <MenuItem icon={<FolderInput size={16} />} onSelect={() => (close(), actions.onMove?.(item))}>
+                  Move to…
+                </MenuItem>
+              ) : null}
               {canManage && actions.onEdit && actions.onDelete ? (
                 <>
                   <MenuDivider />
@@ -199,7 +224,7 @@ export function FileRow({
 
 export function FileRowSkeleton() {
   return (
-    <div className="grid min-h-[4.25rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_5.5rem]">
+    <div className="grid min-h-[4.25rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 md:grid-cols-[minmax(0,1fr)_9.5rem_6rem_5rem_8rem]">
       <div className="flex items-center gap-3.5">
         <span className="h-10 w-10 shrink-0 animate-skeleton rounded-[var(--radius-md)] bg-[var(--rule)]" />
         <div className="w-full max-w-sm space-y-2">

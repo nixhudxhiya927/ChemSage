@@ -6,11 +6,14 @@ import { supabase } from "@/lib/supabase";
 import { LIBRARY, PAGE_SIZE, searchPattern, type LibraryItem, type LibraryKind } from "@/lib/library";
 import type { Course } from "@/lib/types";
 
+type LibraryLayout = "list" | "folders";
+const LAYOUT_KEY = "chemsage-library-layout";
+
 /* ═══ Filters, kept in the URL so Back, reload and shared links all work ═══ */
 
-export type SortKey = "newest" | "oldest" | "popular" | "name" | "year";
+type SortKey = "newest" | "oldest" | "popular" | "name" | "year";
 
-export interface LibraryFilters {
+interface LibraryFilters {
   q: string;
   semester: number | null;
   course: string | null;
@@ -18,6 +21,9 @@ export interface LibraryFilters {
   type: string | null;
   mine: boolean;
   sort: SortKey;
+  /** Folders view: the folder inside the chosen course (null: files not in a folder) */
+  folder: string | null;
+  layout: LibraryLayout;
 }
 
 export const SORTS: Record<LibraryKind, Array<{ value: SortKey; label: string }>> = {
@@ -58,10 +64,13 @@ export function useLibraryFilters(kind: LibraryKind) {
       type: params.get("type"),
       mine: params.get("mine") === "1",
       sort: sort && SORTS[kind].some((option) => option.value === sort) ? sort : DEFAULT_SORT[kind],
+      folder: params.get("folder"),
+      layout: params.get("layout") === "folders" ? "folders" : "list",
     };
   }, [params, kind]);
 
   const openId = params.get("open");
+  const previewId = params.get("preview");
 
   const write = useCallback(
     (patch: Record<string, string | null>) => {
@@ -78,37 +87,72 @@ export function useLibraryFilters(kind: LibraryKind) {
 
   const setFilter = useCallback(
     <K extends keyof LibraryFilters>(key: K, value: LibraryFilters[K]) => {
-      const name = { q: "q", semester: "sem", course: "course", year: "year", type: "type", mine: "mine", sort: "sort" }[key];
+      const name = { q: "q", semester: "sem", course: "course", year: "year", type: "type", mine: "mine", sort: "sort", folder: "folder", layout: "layout" }[key];
       let text: string | null;
       if (typeof value === "boolean") text = value ? "1" : null;
       else if (value === null || value === undefined) text = null;
       else text = String(value);
       if (key === "sort" && value === DEFAULT_SORT[kind]) text = null;
-      write({ [name]: text });
+      if (key === "layout") {
+        if (value === "list") text = null;
+        try {
+          window.localStorage.setItem(LAYOUT_KEY, String(value));
+        } catch {
+          // Not remembered: the URL still holds it.
+        }
+        write({ layout: text, folder: null });
+        return;
+      }
+      // A different course closes the folder that belonged to the old one
+      write(key === "course" ? { course: text, folder: null } : { [name]: text });
     },
     [kind, write],
   );
 
-  const clearFilters = useCallback(() => write({ q: null, sem: null, course: null, year: null, type: null, mine: null }), [write]);
+  const clearFilters = useCallback(() => write({ q: null, sem: null, course: null, year: null, type: null, mine: null, folder: null }), [write]);
   const setOpen = useCallback((id: string | null) => write({ open: id }), [write]);
+  const setPreview = useCallback((id: string | null) => write({ preview: id }), [write]);
+  const goTo = useCallback((course: string | null, folder: string | null = null) => write({ course, folder }), [write]);
+
+  // The last layout someone picked comes back on their next visit
+  const hasLayoutParam = params.has("layout");
+  useEffect(() => {
+    if (hasLayoutParam) return;
+    try {
+      if (window.localStorage.getItem(LAYOUT_KEY) === "folders") write({ layout: "folders" });
+    } catch {
+      // Storage unavailable: stay on the list.
+    }
+    // Only on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const activeCount = [filters.q, filters.semester, filters.course, filters.year, filters.type, filters.mine || null].filter(
     (value) => value !== null && value !== "",
   ).length;
 
-  return { filters, setFilter, clearFilters, activeCount, openId, setOpen };
+  return { filters, setFilter, clearFilters, activeCount, openId, setOpen, previewId, setPreview, goTo };
 }
 
 /* ═══ Rows ════════════════════════════════════════════════════════════════════ */
 
-export const ITEM_COLUMNS = "*, uploader:profiles!uploaded_by(id, name, roll_no)";
+const ITEM_COLUMNS = "*, uploader:profiles!uploaded_by(id, name, roll_no), mover:profiles!moved_by(id, name)";
+/** Before migration 021 there is no moved_by column to embed. */
+export const LEGACY_ITEM_COLUMNS = "*, uploader:profiles!uploaded_by(id, name, roll_no)";
 
-function applyFilters(kind: LibraryKind, filters: LibraryFilters, userId: string | undefined) {
+/** The library is "unfiled" for files without a course: ?course=none */
+export const UNFILED = "none";
+
+function applyFilters(kind: LibraryKind, filters: LibraryFilters, userId: string | undefined, columns: string) {
   const spec = LIBRARY[kind];
-  let query = supabase.from(spec.table).select(ITEM_COLUMNS, { count: "exact" });
+  let query = supabase.from(spec.table).select(columns, { count: "exact" });
   if (filters.q.trim()) query = query.ilike("search", searchPattern(filters.q));
   if (filters.semester) query = query.eq("semester", filters.semester);
-  if (filters.course) query = query.eq("course_code", filters.course);
+  if (filters.course === UNFILED) query = query.is("course_code", null);
+  else if (filters.course) query = query.eq("course_code", filters.course);
+  if (filters.layout === "folders" && filters.course && filters.course !== UNFILED && !filters.q.trim()) {
+    query = filters.folder ? query.eq("folder_id", filters.folder) : query.is("folder_id", null);
+  }
   if (kind === "paper" && filters.year) query = query.eq("year", filters.year);
   if (filters.type) query = query.eq(kind === "paper" ? "exam_type" : "category", filters.type);
   if (filters.mine && userId) query = query.eq("uploaded_by", userId);
@@ -129,7 +173,20 @@ function applyFilters(kind: LibraryKind, filters: LibraryFilters, userId: string
   }
 }
 
-export function useLibraryItems(kind: LibraryKind, filters: LibraryFilters, userId: string | undefined) {
+let legacyColumns = false;
+
+/** Rows with the mover embedded; falls back to the older columns until migration 021 runs. */
+async function selectPage(kind: LibraryKind, filters: LibraryFilters, userId: string | undefined, from: number) {
+  const run = (columns: string) => applyFilters(kind, filters, userId, columns).range(from, from + PAGE_SIZE - 1);
+  if (!legacyColumns) {
+    const result = await run(ITEM_COLUMNS);
+    if (!result.error || !/moved_by|folder_id|relationship/i.test(result.error.message)) return result;
+    legacyColumns = true;
+  }
+  return run(LEGACY_ITEM_COLUMNS);
+}
+
+export function useLibraryItems(kind: LibraryKind, filters: LibraryFilters, userId: string | undefined, enabled = true) {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -144,7 +201,7 @@ export function useLibraryItems(kind: LibraryKind, filters: LibraryFilters, user
       if (page === 0) setLoading(true);
       else setLoadingMore(true);
       const from = page * PAGE_SIZE;
-      const { data, error: loadError, count } = await applyFilters(kind, filters, userId).range(from, from + PAGE_SIZE - 1);
+      const { data, error: loadError, count } = await selectPage(kind, filters, userId, from);
       if (request !== requestRef.current) return;
       if (loadError) {
         setError(loadError.message);
@@ -163,8 +220,8 @@ export function useLibraryItems(kind: LibraryKind, filters: LibraryFilters, user
   );
 
   useEffect(() => {
-    void load(0);
-  }, [load]);
+    if (enabled) void load(0);
+  }, [load, enabled]);
 
   const hasMore = total !== null && items.length < total;
   const loadMore = useCallback(() => {
@@ -185,13 +242,15 @@ export function useLibraryItems(kind: LibraryKind, filters: LibraryFilters, user
 
 /** Fetches one item by id (for ?open= links to files outside the loaded page). */
 export async function fetchItem(kind: LibraryKind, id: string) {
-  const { data } = await supabase.from(LIBRARY[kind].table).select(ITEM_COLUMNS).eq("id", id).maybeSingle();
-  return (data ?? null) as LibraryItem | null;
+  const first = await supabase.from(LIBRARY[kind].table).select(ITEM_COLUMNS).eq("id", id).maybeSingle();
+  if (!first.error) return (first.data ?? null) as unknown as LibraryItem | null;
+  const { data } = await supabase.from(LIBRARY[kind].table).select(LEGACY_ITEM_COLUMNS).eq("id", id).maybeSingle();
+  return (data ?? null) as unknown as LibraryItem | null;
 }
 
 /* ═══ Facets and the course catalogue ═══════════════════════════════════════ */
 
-export interface Facets {
+interface Facets {
   semesters: number[];
   years: number[];
   courses: Array<Pick<Course, "code" | "name" | "semester">>;
@@ -260,4 +319,49 @@ export function useMyDownloads(kind: LibraryKind, userId: string | undefined) {
   }, [kind, userId]);
   const mark = useCallback((id: string) => setIds((current) => new Set(current).add(id)), []);
   return { downloaded: ids, mark };
+}
+
+/* ═══ Folders ═════════════════════════════════════════════════════════════════ */
+
+export interface TreeFolder {
+  id: string;
+  name: string;
+  files: number;
+  created_by: string | null;
+}
+
+export interface TreeCourse {
+  code: string;
+  name: string;
+  semester: number | null;
+  files: number;
+  loose: number;
+  folders: TreeFolder[];
+}
+
+export interface LibraryTree {
+  unfiled: number;
+  courses: TreeCourse[];
+}
+
+/** Every course with files or folders in this library, with counts (library_tree in migration 021). */
+export function useLibraryTree(kind: LibraryKind, version: number, enabled = true) {
+  const [tree, setTree] = useState<LibraryTree | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void supabase.rpc("library_tree", { p_kind: kind }).then(({ data, error: loadError }) => {
+      if (!alive) return;
+      if (loadError) setError(/library_tree/.test(loadError.message) ? "Folders arrive with the next database update." : loadError.message);
+      else {
+        setError(null);
+        setTree((data as LibraryTree | null) ?? { unfiled: 0, courses: [] });
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [kind, version, enabled]);
+  return { tree, error };
 }

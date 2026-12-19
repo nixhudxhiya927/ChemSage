@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { Portal, layerRoot, useAnchored, useLayer, useOutsidePress } from "@/components/ui/Layer";
 import { cn } from "@/lib/utils";
 
 /**
- * A popover anchored under its trigger: closes on outside click, Esc and selection, and
- * returns focus to the trigger. Used for filter dropdowns and row "more" menus.
+ * A popover anchored to its trigger: it floats above everything (never clipped by a list or a
+ * dialog), opens upward when there is no room below, closes on an outside press, Esc and
+ * selection, and returns focus to the trigger. Used for filter dropdowns and row "more" menus.
  */
 export function Popover({
   trigger,
@@ -24,44 +26,48 @@ export function Popover({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [root, setRoot] = useState<Element | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const id = useId();
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: MouseEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        wrapRef.current?.querySelector<HTMLElement>("[data-popover-trigger]")?.focus();
-      }
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  const toggle = () => {
+    // Inside a dialog the menu lives in that dialog, so focus and screen readers stay with it
+    if (!open) setRoot(layerRoot(wrapRef.current));
+    setOpen((value) => !value);
+  };
+
+  const close = (refocus: boolean) => {
+    setOpen(false);
+    if (refocus) wrapRef.current?.querySelector<HTMLElement>("[data-popover-trigger]")?.focus();
+  };
+
+  useLayer(open, () => close(true));
+  useOutsidePress(open, [wrapRef, panelRef], () => close(false));
+  useAnchored(open, wrapRef, panelRef, { align });
 
   return (
     <div ref={wrapRef} className={cn("relative", className)}>
-      {trigger({ open, toggle: () => setOpen((value) => !value), id })}
+      {/* toggle and close read refs only when someone presses, never while rendering */}
+      {/* eslint-disable-next-line react-hooks/refs */}
+      {trigger({ open, toggle, id })}
       {open ? (
-        <div
-          id={id}
-          role="menu"
-          aria-label={label}
-          className={cn(
-            "absolute top-full z-50 mt-1.5 min-w-52 max-w-[min(20rem,calc(100vw-2rem))] animate-scale-in overflow-hidden rounded-[var(--radius-lg)] bg-[var(--overlay)] py-1.5 shadow-[var(--elev-lg)]",
-            align === "end" ? "right-0 origin-top-right" : "left-0 origin-top-left",
-            panelClassName,
-          )}
-        >
-          {children(() => setOpen(false))}
-        </div>
+        <Portal container={root}>
+          <div
+            ref={panelRef}
+            id={id}
+            role="menu"
+            aria-label={label}
+            style={{ position: "fixed", top: 0, left: 0 }}
+            className={cn(
+              "z-[100] min-w-52 max-w-[min(20rem,calc(100vw-1rem))] animate-scale-in overflow-y-auto overscroll-contain rounded-[var(--radius-lg)] bg-[var(--overlay)] py-1.5 shadow-[var(--elev-lg)]",
+              panelClassName,
+            )}
+          >
+            {/* eslint-disable-next-line react-hooks/refs */}
+            {children(() => close(true))}
+          </div>
+        </Portal>
       ) : null}
     </div>
   );
@@ -109,7 +115,7 @@ export function MenuDivider() {
   return <div role="separator" className="my-1.5 h-px bg-[var(--rule)]" />;
 }
 
-export function MenuLabel({ children }: { children: React.ReactNode }) {
+function MenuLabel({ children }: { children: React.ReactNode }) {
   return <p className="px-3.5 pb-1 pt-2 text-xs font-medium text-[var(--muted)]">{children}</p>;
 }
 
@@ -139,7 +145,6 @@ export function FilterChip<T extends string | number>({
     <Popover
       className={className}
       label={label}
-      panelClassName="max-h-[60vh] overflow-y-auto"
       trigger={({ open, toggle, id }) => (
         <button
           type="button"

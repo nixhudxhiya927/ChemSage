@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 /* ═══ Contact helpers, shared by People and Profile ═════════════════════════ */
 
 /** Digits only, with India's code added to a 10-digit number: "98400 12345" → "919840012345". */
-export function phoneDigits(phone: string) {
+function phoneDigits(phone: string) {
   const digits = phone.replace(/\D/g, "");
   if (digits.length === 10) return `91${digits}`;
   if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
@@ -26,7 +26,7 @@ export function formatPhone(phone: string) {
   return phone.trim();
 }
 
-export async function copyText(text: string, what: string) {
+async function copyText(text: string, what: string) {
   try {
     await navigator.clipboard.writeText(text);
     toast(`Copied ${what}.`);
@@ -81,7 +81,7 @@ export function ContactAction({
       target={external ? "_blank" : undefined}
       rel={external ? "noopener noreferrer" : undefined}
       onClick={(event) => event.stopPropagation()}
-      className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-full border-[5px] border-transparent bg-[var(--surface)] bg-clip-padding px-3 text-sm font-medium text-[var(--text)] hover:bg-[var(--hover)]"
+      className="pressable inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-control)] border-[5px] border-transparent bg-[var(--button)] bg-clip-padding px-3 text-sm font-semibold text-[var(--text)] hover:bg-[var(--button-hover)]"
     >
       <Icon size={15} strokeWidth={1.8} aria-hidden="true" className="text-[var(--accent)]" />
       {label}

@@ -21,6 +21,7 @@ import {
   type Source,
 } from "./adminData";
 import { UsageBar } from "./OverviewSection";
+import { LimitsPanel } from "./LimitsPanel";
 import { RowCardsSkeleton, SourceError } from "./shared";
 
 /** A sign-in account with no profile row, from the get_orphan_users RPC. */
@@ -46,6 +47,7 @@ export default function SystemSection({ stats, onRepaired }: { stats: Source<Adm
     <div className="grid grid-cols-12 gap-4">
       <UsageDetail stats={stats} className="col-span-12 @min-[900px]:col-span-7" />
       <ServicePanel stats={stats} className="col-span-12 @min-[900px]:col-span-5" />
+      <LimitsPanel className="col-span-12" />
       <RepairPanel onRepaired={onRepaired} className="col-span-12" />
     </div>
   );
@@ -115,7 +117,7 @@ function ServicePanel({ stats, className }: { stats: Source<AdminStats | null>; 
           </dd>
         </div>
         <Fact label="Plan" value="Supabase Free" />
-        <Fact label="Largest upload" value={`${MAX_FILE_MB} MB`} />
+        <Fact label="Largest upload" value={`${MAX_FILE_MB} MB by default (see Fair-use limits)`} />
         <Fact label="Avatar, banner" value="2 MB, 4 MB" />
         <Fact label="Courses in the catalogue" value={stats.data ? int(stats.data.courses) : <Missing label="Not loaded" />} />
       </dl>

@@ -41,7 +41,7 @@ export function SettingsSection({
         </h2>
         {summary ? <p className="mt-1 text-sm text-[var(--muted)]">{summary}</p> : null}
       </div>
-      <div className={cn("min-w-0 @min-[880px]:col-span-8", !bare && "rounded-[var(--radius-settings)] bg-[var(--surface)] p-4")}>{children}</div>
+      <div className={cn("min-w-0 @min-[880px]:col-span-8", !bare && "rounded-[var(--radius-settings)] border border-[var(--border)] bg-[var(--ground)] p-4")}>{children}</div>
     </section>
   );
 }

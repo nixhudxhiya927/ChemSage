@@ -100,7 +100,7 @@ export function lastUpdated(source: { updatedAt: Date | null }) {
 
 type Answer = { data: unknown; error: { message: string } | null };
 
-export async function rowsOf<T>(query: PromiseLike<Answer>): Promise<T[]> {
+async function rowsOf<T>(query: PromiseLike<Answer>): Promise<T[]> {
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return Array.isArray(data) ? (data as T[]) : [];
@@ -175,7 +175,7 @@ function startOfDay(value: Date) {
   return day;
 }
 
-export function daysAgo(value: string | Date) {
+function daysAgo(value: string | Date) {
   const date = value instanceof Date ? value : new Date(value);
   return Math.round((startOfDay(new Date()).getTime() - startOfDay(date).getTime()) / 86_400_000);
 }
@@ -215,7 +215,7 @@ export function actionKey(type?: string | null) {
   return key;
 }
 
-export const ACTION_LABEL: Record<string, string> = {
+const ACTION_LABEL: Record<string, string> = {
   approve_user: "Approved",
   reject_user: "Rejected",
   ban_user: "Banned",

@@ -3,8 +3,8 @@ import { timeAgo } from "@/lib/utils";
 
 /* ═══ Time groups ════════════════════════════════════════════════════════════ */
 
-export const GROUPS = ["Today", "Yesterday", "Earlier this week", "Older"] as const;
-export type GroupLabel = (typeof GROUPS)[number];
+const GROUPS = ["Today", "Yesterday", "Earlier this week", "Older"] as const;
+type GroupLabel = (typeof GROUPS)[number];
 
 function startOfDay(value: Date) {
   const day = new Date(value);
@@ -13,7 +13,7 @@ function startOfDay(value: Date) {
 }
 
 /** Calendar days back from today: 0 Today, 1 Yesterday, 2 to 6 Earlier this week, then Older. */
-export function groupOf(iso: string, now: Date): GroupLabel {
+function groupOf(iso: string, now: Date): GroupLabel {
   const days = Math.round((startOfDay(now).getTime() - startOfDay(new Date(iso)).getTime()) / 86_400_000);
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";

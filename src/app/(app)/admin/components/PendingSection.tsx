@@ -13,6 +13,7 @@ import type { Profile, RegisteredRollNo } from "@/lib/types";
 import { cn, fileToText, timeAgo } from "@/lib/utils";
 import { cohort, int, plural, tabHref, waitingOf, type ApproveFn, type LogAction, type RejectFn, type Source } from "./adminData";
 import { BlockHead, Collapse, RulesSkeleton, SourceError } from "./shared";
+import { UploadRequestsPanel } from "./UploadRequestsPanel";
 
 interface PendingProps {
   profiles: Source<Profile[]>;
@@ -186,6 +187,7 @@ export default function PendingSection({ profiles, registry, leaving, onApprove,
       </section>
 
       <RosterImport registry={registry} logAdminAction={logAdminAction} />
+      <UploadRequestsPanel />
     </div>
   );
 }

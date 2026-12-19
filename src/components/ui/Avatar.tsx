@@ -1,6 +1,7 @@
+import { mediaUrl } from "@/lib/media";
 import { cn } from "@/lib/utils";
 
-export function initialsOf(name?: string | null) {
+function initialsOf(name?: string | null) {
   const parts = (name || "").trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -25,7 +26,7 @@ export function Avatar({ name, src, size = 36, online, className }: AvatarProps)
     <span className={cn("relative inline-flex shrink-0", className)} style={{ width: size, height: size }}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="h-full w-full rounded-full object-cover" />
+        <img src={mediaUrl(src) ?? undefined} alt="" className="h-full w-full rounded-full object-cover" />
       ) : (
         <span
           aria-hidden="true"

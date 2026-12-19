@@ -4,8 +4,6 @@ import { AuthProvider } from "@/providers/AuthProvider";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { Toaster } from "@/components/ui/Toaster";
 
-// Text is set in the platform's own UI font (see --font in app-kit.css), so nothing loads.
-
 export const metadata: Metadata = {
   title: {
     default: "ChemSAGE: past papers and notes for IIT Madras Chemistry",
@@ -18,8 +16,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#1e1f22" },
   ],
 };
 

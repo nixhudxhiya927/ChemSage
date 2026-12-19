@@ -1,84 +1,87 @@
 /* tasteskill v2.5 app.css (MIT License, Copyright (c) 2026 Leonxlnx): https://github.com/Leonxlnx/taste-skill. Keep this line in every copy. */
-/* tasteskill / app.css (ChemSAGE copy: token block replaced by the v6 "Library" values)
-   A neutral foundation for app screens (dashboards, admin, settings, inboxes), set to the defaults
-   measured in the study of real product screens (references/app-screens.md). Copy it into the project,
-   replace the token values with the ones on the app sheet (draw.mjs --app), and build on top.
-   Delete what you do not use. It has no brand of its own: neutral grounds, one quiet line, one accent.
-
-   ChemSAGE copy: imported by globals.css inside @layer components, so Tailwind utilities still win.
-   The token block below holds the sheet dealt for this run (Editorial greeting) mapped onto the
-   ChemSAGE brand (brand.json). It is the only place in the project with colour, type-size and radius
-   values; everything else reads these custom properties. Rules that clashed with Tailwind's own class
-   names (.grid, .truncate, .btn) or that belong to a shell this project does not use were deleted. */
+/* ChemSAGE copy. Imported by globals.css inside @layer components, so Tailwind utilities still
+   win. The token block below is the only place in the project with colour, type-size and radius
+   values; everything else reads these custom properties. Rules the project does not use were
+   deleted. */
 
 /* ---------- tokens ---------- */
-/* ChemSAGE v6: "Library". Neutral greys in the manner of Apple's and Google's own products,
-   the platform's system font, and one blue that means "you can act here" (buttons, links, the
-   selected place). Status colours appear only on facts about status. */
+/* ChemSAGE v8: the best of a photo-sharing app and a chat app. Light is pure white with thin
+   grey lines, flat boxes with small corners and the platform's own font. Dark is three
+   layered slate greys (shell, sheet, inset), never flat black. One blue-violet means "you can
+   act here" (buttons, links, focus); what is selected goes bold on grey with a small bar at
+   its left edge. The warm gradient (yellow through pink and purple to blue) is the brand and
+   appears only on the mark, the title's full stop, the ring around a profile photo and the
+   landing page's molecule. Status colours appear only on facts about status. Text is checked
+   against its ground: ink 21:1 light and 11:1 dark, secondary 5.3:1 and 6.5:1, white on the
+   blue-violet 4.6:1, blue-violet words 6.4:1 on white and 5:1 on slate. */
 :root {
   color-scheme: light;
 
   /* grounds */
-  --ground: #ffffff;          /* the content sheet */
-  --surface: #f5f5f7;         /* grouped panels on the sheet */
+  --canvas: #fafafa;          /* the shell behind the sheet */
+  --ground: #ffffff;          /* the content sheet, and every box on it */
+  --surface: #f5f5f5;         /* tonal blocks inside a box, search fields */
   --raised: #ffffff;          /* cards and rows inside a panel */
-  --border: #e3e3e8;          /* card and panel edges */
-  --rule: #ededf0;            /* row separators */
-  --control: #d2d2d7;         /* resting edge of inputs and outlined buttons */
-  --control-strong: #86868b;  /* hover and focus edge of a control */
-  --text: #1d1d1f;            /* ink */
-  --muted: #6e6e73;           /* secondary text: 5.1:1 on white */
-  --faint: #86868b;           /* placeholders and tertiary meta */
-  --accent: #0071e3;          /* the one action colour */
-  --accent-ink: #0066cc;      /* accent words on white (links) */
-  --positive: #1e8e3e;
-  --negative: #d70015;
-  --warning: #b25000;
-  --chart-1: #0071e3;
-  --chart-2: #6e6e73;
-  --chart-3: #aeaeb2;
-  --chart-4: #d2d2d7;
-  --chart-muted: #e3e3e8;
-  --chart-mark: var(--text);
-  --chart-track: var(--rule);
-  --chart-span: 0.06;
-  --grid: var(--rule);
-  --axis-ink: var(--muted);
-  --ink: var(--text);
-  --pill-positive-bg: #e6f4ea; --pill-positive-ink: #0d652d;
-  --pill-negative-bg: #fdecee; --pill-negative-ink: #a50e1c;
-  --pill-warning-bg: #fef3e2;  --pill-warning-ink: #8a3c00;
-  --pill-neutral-bg: #f0f0f3;  --pill-neutral-ink: #3a3a3c;
-  --pill-accent-bg: #e8f1fd;   --pill-accent-ink: #0058b9;
-  --notice-bg: #fef7e6; --notice-border: #f5dca0; --notice-ink: #7a4600;
-
-  /* shell: a light canvas behind a white sheet, like Drive */
-  --canvas: #f5f5f7;
-  --active: #e3edfb;          /* the selected nav item and row */
-  --active-ink: #0058b9;
-  --hover: #ebebef;           /* hover on the canvas and on rows */
-  --panel-hover: #efeff2;
   --overlay: #ffffff;         /* menus, dialogs, toasts */
-  --primary: #0071e3;         /* the filled button */
-  --primary-hover: #0077ed;
+  --border: #dbdbdb;          /* box edges */
+  --rule: #efefef;            /* row separators */
+  --control: #c7c7c7;         /* resting edge of inputs and outlined buttons */
+  --control-strong: #8e8e8e;  /* hover and focus edge of a control */
+  --hover: #f2f2f2;           /* hover on the canvas and on rows */
+  --panel-hover: #fafafa;     /* hover on a white box */
+  --button: #efefef;          /* the quiet (secondary) button */
+  --button-hover: #dbdbdb;
+
+  /* ink */
+  --text: #000000;
+  --muted: #6b6b6b;           /* secondary text */
+  --faint: #707070;           /* placeholders and tertiary meta */
+
+  /* the one action colour */
+  --accent: #5865f2;
+  --accent-ink: #4752c4;      /* blue-violet words on white (links) */
+  --primary: #5865f2;         /* the filled button */
+  --primary-hover: #4752c4;
   --primary-ink: #ffffff;
-  --scrim: rgba(0, 0, 0, 0.32);
-  --tint-1: rgba(0, 0, 0, 0.02);
-  --tint-2: rgba(0, 0, 0, 0.04);
-  --tint-3: rgba(0, 0, 0, 0.07);
-  --negative-border: rgba(215, 0, 21, 0.35);
-  --focus-ring: rgba(0, 113, 227, 0.35);
-  --elev-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --elev-md: 0 1px 3px rgba(0, 0, 0, 0.06), 0 8px 24px -8px rgba(0, 0, 0, 0.14);
-  --elev-lg: 0 2px 6px rgba(0, 0, 0, 0.06), 0 24px 48px -12px rgba(0, 0, 0, 0.22);
-  --elev-drag: 0 2px 6px rgba(0, 0, 0, 0.08), 0 18px 40px -16px rgba(0, 0, 0, 0.28);
+  --active: #ebebeb;          /* the selected nav item and row */
+  --active-ink: #000000;
+  --focus-ring: rgba(88, 101, 242, 0.45);
+
+  /* the brand gradient: the mark, the title's full stop, the landing ring */
+  --brand-1: #feda75;
+  --brand-2: #fa7e1e;
+  --brand-3: #d62976;
+  --brand-4: #962fbf;
+  --brand-5: #4f5bd5;
+  --brand-gradient: linear-gradient(45deg, var(--brand-1), var(--brand-2) 25%, var(--brand-3) 50%, var(--brand-4) 75%, var(--brand-5));
+
+  /* status */
+  --positive: #1b7a48;
+  --negative: #d7263d;
+  --warning: #96590a;
+  --badge: #e11d48;           /* the unread count */
+  --pill-positive-bg: #e4f6e9; --pill-positive-ink: #17603a;
+  --pill-negative-bg: #fde9eb; --pill-negative-ink: #a3152a;
+  --pill-warning-bg: #fcf1dc;  --pill-warning-ink: #764200;
+  --pill-neutral-bg: #efefef;  --pill-neutral-ink: #262626;
+  --pill-accent-bg: #e8eaff;   --pill-accent-ink: #3c45a5;
+  --notice-bg: #fdf5e1; --notice-border: #efdca8; --notice-ink: #6b4400;
+
+  /* charts: the accent for the series that matters, greys for the rest */
+  --chart-1: #5865f2;
+  --chart-3: #a8a8a8;
+  --chart-4: #c7c7c7;
+  --chart-muted: #dbdbdb;
+
+  /* depth: lines do the work; shadows only lift menus and dialogs off the page */
+  --scrim: rgba(0, 0, 0, 0.65);
+  --elev-md: 0 4px 12px rgba(0, 0, 0, 0.15);
+  --elev-lg: 0 12px 40px rgba(0, 0, 0, 0.2);
 
   /* type: the platform's own UI font (SF Pro on Apple, Segoe UI on Windows, Roboto on Android) */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-greeting: var(--font-display);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: var(--font);
   --font-code: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  --fs-hero: 64px;            /* landing headline */
   --fs-title: 40px;           /* large titles */
   --fs-title-md: 34px;
   --fs-title-sm: 28px;
@@ -94,57 +97,52 @@
   --tracking-tight: -0.022em;
   --tracking-title: -0.015em;
 
-  /* shape and rhythm */
-  --radius-card: 18px;
-  --radius-inner: 12px;
-  --radius-sheet: 20px;
-  --radius-settings: 14px;
-  --radius-check: 5px;
+  /* shape and rhythm: small corners on boxes and controls, circles only for people and dots */
+  --radius-card: 8px;
+  --radius-inner: 8px;
+  --radius-sheet: 12px;
+  --radius-settings: 8px;
+  --radius-check: 4px;
   --radius-bar: 4px;
-  --radius-control: 999px;
-  --radius-xs: 6px; --radius-sm: 8px; --radius-md: 10px; --radius-lg: 14px;
-  --radius-xl: 18px; --radius-2xl: 22px; --radius-3xl: 28px; --radius-full: 9999px;
+  --radius-control: 8px;
+  --radius-xs: 4px; --radius-sm: 6px; --radius-md: 8px; --radius-lg: 10px;
+  --radius-xl: 12px; --radius-full: 9999px;
   --row-height: 56px;
   --sidebar-width: 248px;
-  --gap: 16px;
   --pad: 20px;
-  --card-pad: 20px;
-  --control-height: 36px;
-  --nav-row: 36px;
 
   /* motion: quick and springy, like a native app */
   --ease-out: cubic-bezier(0.2, 0.9, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --t-press: 100ms; --t-hover: 150ms; --t-ui: 220ms; --t-page: 260ms;
 }
-/* dark: Apple's dark greys, elevation by lightness */
+
+/* dark: layered slate, as in a chat app. The shell is the darkest layer, the sheet sits a
+   step above it, and fields and tiles are set a step into the sheet. Same structure as
+   light, so every box keeps its line. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #161618; --surface: #1f1f22; --raised: #26262a;
-  --border: #323236; --rule: #2a2a2e; --control: #48484d; --control-strong: #8e8e93;
-  --text: #f5f5f7; --muted: #a1a1a6; --faint: #8e8e93;
-  --accent: #0a84ff; --accent-ink: #4ea1ff;
-  --positive: #32d74b; --negative: #ff453a; --warning: #ff9f0a;
-  --chart-1: #0a84ff; --chart-2: #a1a1a6; --chart-3: #636366; --chart-4: #48484a; --chart-muted: #3a3a3c;
-  --chart-span: 0.12;
-  --pill-positive-bg: #0f2e18; --pill-positive-ink: #5fe07a;
-  --pill-negative-bg: #3a1214; --pill-negative-ink: #ff7b72;
-  --pill-warning-bg: #3a2608;  --pill-warning-ink: #ffb340;
-  --pill-neutral-bg: #2c2c30;  --pill-neutral-ink: #d1d1d6;
-  --pill-accent-bg: #0b2a4d;   --pill-accent-ink: #7cb8ff;
-  --notice-bg: #3a2608; --notice-border: #6b4a12; --notice-ink: #ffcc66;
-  --canvas: #0b0b0c; --active: #17324f; --active-ink: #8cc2ff; --hover: #232327; --panel-hover: #29292d; --overlay: #232326;
-  --primary: #0a84ff; --primary-hover: #2b95ff; --primary-ink: #ffffff;
-  --scrim: rgba(0, 0, 0, 0.6);
-  --tint-1: rgba(255, 255, 255, 0.03);
-  --tint-2: rgba(255, 255, 255, 0.055);
-  --tint-3: rgba(255, 255, 255, 0.1);
-  --negative-border: rgba(255, 69, 58, 0.4);
-  --focus-ring: rgba(10, 132, 255, 0.45);
-  --elev-sm: 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --elev-md: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -12px rgba(0, 0, 0, 0.8);
-  --elev-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 32px 80px -20px rgba(0, 0, 0, 0.9);
-  --elev-drag: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 18px 40px -16px rgba(0, 0, 0, 0.9);
+  --canvas: #1e1f22; --ground: #313338; --surface: #2b2d31; --raised: #313338; --overlay: #313338;
+  --border: #43464d; --rule: #3b3e44; --control: #62656e; --control-strong: #8a8e98;
+  --hover: #3a3d44; --panel-hover: #383b41;
+  --button: #4e5058; --button-hover: #5d6069;
+  --text: #f2f3f5; --muted: #b5bac1; --faint: #9ca3ac;
+  --accent: #949cf7; --accent-ink: #a9b0ff;
+  --primary: #5865f2; --primary-hover: #4752c4; --primary-ink: #ffffff;
+  --active: #404249; --active-ink: #ffffff;
+  --focus-ring: rgba(148, 156, 247, 0.6);
+  --positive: #5fd08a; --negative: #fa8389; --warning: #f0b84a;
+  --badge: #da373c;
+  --pill-positive-bg: #213d2d; --pill-positive-ink: #9be0b5;
+  --pill-negative-bg: #4a2529; --pill-negative-ink: #ffa8ad;
+  --pill-warning-bg: #45371a;  --pill-warning-ink: #f2cd7c;
+  --pill-neutral-bg: #404249;  --pill-neutral-ink: #dbdee1;
+  --pill-accent-bg: #3b4170;   --pill-accent-ink: #cdd1ff;
+  --notice-bg: #3d3420; --notice-border: #6b5527; --notice-ink: #f2cd7c;
+  --chart-1: #7983f5; --chart-3: #80848e; --chart-4: #5c5f66; --chart-muted: #404249;
+  --scrim: rgba(0, 0, 0, 0.7);
+  --elev-md: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --elev-lg: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 64px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- reset ---------- */
@@ -156,55 +154,36 @@ ul[class], ol[class] { padding: 0; list-style: none; }
 img, svg, video, canvas { display: block; max-width: 100%; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: inherit; text-decoration: none; }
-.num, table, .kpi-value { font-variant-numeric: tabular-nums; }
+table { font-variant-numeric: tabular-nums; }
 
-/* ---------- title block ---------- */
-.title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.stamp { color: var(--faint); font-size: var(--fs-small); }
-
-/* a chart's heading row: its title (and legend or period) with a fixed 8px to the svg */
-.chart-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
-.chart-head h3 { font-size: var(--fs-body); line-height: var(--lh-body); font-weight: 500; }
 .chart { position: relative; min-width: 0; }
 
 /* list rows: a rule between rows and none above the first. A rule on a rounded box curls up at both ends, so a row
    that carries a rule has square corners */
-.rows { display: grid; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 0; }
 .row + .row { border-top: 1px solid var(--rule); border-radius: 0; }
 
 /* ---------- tables ---------- */
+/* A table is a flat list: a small bold grey heading over hairline rows, no stripes, no fills */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th { height: 36px; padding: 0 12px; text-align: left; font-weight: 400; font-size: var(--fs-small); color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
+th { height: 40px; padding: 0 12px; text-align: left; font-weight: 600; font-size: var(--fs-small); color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
 /* cells share one baseline, so a figure never sits 2px below the name beside it; the row height comes from padding */
 td { padding: calc((var(--row-height) - var(--lh-body)) / 2) 12px; border-bottom: 1px solid var(--rule); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
-/* no hover that changes the fill; a row that drives a detail pane takes the nav pill's fill when selected */
+/* no hover that changes the fill; a row that drives a detail pane takes the nav item's fill when selected */
 tbody tr[aria-selected="true"] td { background: var(--active); }
 th.n, td.n { text-align: right; }
 td .sub { display: block; font-size: var(--fs-small); color: var(--muted); }
 
 /* status pill: a pale tint with dark ink of the same hue, one per row */
-.pill { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: var(--radius-control); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 500; background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); white-space: nowrap; }
+.pill { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border-radius: var(--radius-full); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: 600; background: var(--pill-neutral-bg); color: var(--pill-neutral-ink); white-space: nowrap; }
 .pill.pos { background: var(--pill-positive-bg); color: var(--pill-positive-ink); }
 .pill.neg { background: var(--pill-negative-bg); color: var(--pill-negative-ink); }
 .pill.warn { background: var(--pill-warning-bg); color: var(--pill-warning-ink); }
 .pill.accent { background: var(--pill-accent-bg); color: var(--pill-accent-ink); }
 
-/* ---------- controls ---------- */
-.field { display: grid; gap: 8px; }
-.field label { font-weight: 500; }
-.field .hint { color: var(--muted); font-size: var(--fs-small); }
-
-/* empty and loading states keep the frame; a loading value is a flat grey bar at its real size, with no shimmer */
-.empty { display: grid; place-items: center; min-height: 38px; padding: 10px 16px; border: 1px dashed var(--control); border-radius: var(--radius-sm); color: var(--muted); text-align: center; }
+/* a loading value is a flat grey bar at its real size */
 .skeleton { background: var(--rule); border-radius: var(--radius-bar); }
 
-@media (max-width: 860px) {
-  .title-row { flex-wrap: wrap; align-items: flex-start; }
-}
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; } }
-
-/* an empty message spans the block it stands in, never one squeezed column */
-.rows .empty, li > .empty { grid-column: 1 / -1; width: 100%; }

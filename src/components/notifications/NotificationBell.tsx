@@ -103,8 +103,8 @@ export function NotificationBell() {
         className={cn(
           "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-transparent bg-clip-padding transition-colors duration-[var(--t-ui)]",
           isOpen
-            ? "bg-[var(--nav-active)] text-[var(--fg-default)]"
-            : "text-[var(--fg-muted)] hover:bg-[var(--nav-hover)] hover:text-[var(--fg-default)]",
+            ? "bg-[var(--active)] text-[var(--text)]"
+            : "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
         )}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
         aria-expanded={isOpen}
@@ -112,7 +112,7 @@ export function NotificationBell() {
       >
         <Bell size={20} />
         {unreadCount > 0 ? (
-          <span className="tabular absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[length:var(--fs-small)] font-medium leading-none text-[var(--primary-ink)] ring-2 ring-[var(--canvas)]">
+          <span className="tabular absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--badge)] px-1 text-[length:var(--fs-small)] font-semibold leading-none text-white ring-2 ring-[var(--canvas)]">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         ) : null}

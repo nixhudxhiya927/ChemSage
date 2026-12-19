@@ -275,7 +275,7 @@ function TypePicker({ value, onChange }: { value: EntryType; onChange: (type: En
                 }
               }}
               className={cn(
-                "inline-flex min-h-11 items-center gap-2 rounded-full border-[3px] border-transparent bg-clip-padding px-3.5 text-sm transition-[background-color,box-shadow,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985]",
+                "inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-control)] border-[3px] border-transparent bg-clip-padding px-3.5 text-sm transition-[background-color,box-shadow,color,transform] duration-[var(--t-ui)] ease-[var(--ease-out)] active:scale-[0.985]",
                 checked
                   ? "bg-[var(--active)] font-medium text-[var(--text)]"
                   : "text-[var(--muted)] shadow-[inset_0_0_0_1px_var(--control)] hover:text-[var(--text)] hover:shadow-[inset_0_0_0_1px_var(--control-strong)]",

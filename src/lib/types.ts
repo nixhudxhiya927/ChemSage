@@ -82,6 +82,12 @@ export interface ResourceItem {
   download_count: number;
   created_at: string;
   updated_at?: string;
+  folder_id?: string | null;
+  /** A small image of the file or its first page, made at upload (migration 021) */
+  preview_url?: string | null;
+  moved_by?: string | null;
+  moved_at?: string | null;
+  mover?: Pick<Profile, "id" | "name"> | null;
   uploader?: Pick<Profile, "id" | "name" | "roll_no"> | null;
 }
 
@@ -101,6 +107,12 @@ export interface ExamPaper {
   download_count: number;
   created_at: string;
   updated_at?: string;
+  folder_id?: string | null;
+  /** A small image of the file or its first page, made at upload (migration 021) */
+  preview_url?: string | null;
+  moved_by?: string | null;
+  moved_at?: string | null;
+  mover?: Pick<Profile, "id" | "name"> | null;
   uploader?: Pick<Profile, "id" | "name" | "roll_no"> | null;
 }
 
@@ -167,4 +179,75 @@ export interface AppNotification {
   read: boolean;
   created_at: string;
   link?: string | null;
+}
+
+/** A folder inside one course of one library (migration 021). */
+export interface LibraryFolder {
+  id: string;
+  kind: "paper" | "note";
+  course_code: string;
+  name: string;
+  created_by?: string | null;
+  created_at?: string;
+}
+
+/** One line of a file's history: uploaded, moved, edited or file replaced. */
+export interface LibraryActivity {
+  id: number;
+  kind: "paper" | "note";
+  item_id: string;
+  actor_id: string | null;
+  action: "uploaded" | "moved" | "edited" | "replaced_file";
+  details: {
+    course?: string | null;
+    folder?: string | null;
+    semester?: number | null;
+    from?: { course?: string | null; folder?: string | null; semester?: number | null };
+    to?: { course?: string | null; folder?: string | null; semester?: number | null };
+  };
+  at: string;
+  actor?: Pick<Profile, "id" | "name"> | null;
+}
+
+/** A member's request to upload one file over the normal size limit. */
+export interface UploadRequest {
+  id: string;
+  user_id: string;
+  kind: "paper" | "note";
+  file_name: string;
+  file_size: number;
+  reason: string;
+  status: "pending" | "approved" | "rejected" | "used" | "cancelled";
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  /** The size the admin allowed for this one file, in MB */
+  approved_mb?: number | null;
+  expires_at?: string | null;
+  created_at: string;
+  requester?: Pick<Profile, "id" | "name" | "roll_no"> | null;
+}
+
+/** The fair-use limits admins can change (table app_limits). */
+export interface AppLimits {
+  downloads_per_day: number;
+  download_mb_per_day: number;
+  downloads_per_10min: number;
+  views_per_day: number;
+  views_per_10min: number;
+  uploads_per_day: number;
+  upload_mb_per_day: number;
+  max_file_mb: number;
+  large_file_mb: number;
+  updated_at?: string;
+}
+
+/** A place this account is signed in (my_sessions()). */
+export interface DeviceSession {
+  id: string;
+  created_at: string;
+  last_active: string;
+  user_agent: string | null;
+  ip: string | null;
+  current: boolean;
 }

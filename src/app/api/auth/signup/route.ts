@@ -1,259 +1,168 @@
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { isSupabaseConfigured } from "@/lib/env";
 import { parseRollNo } from "@/lib/rollno";
+import { adminClient, clientIp, rateLimit, sameOrigin, serverConfigured } from "@/lib/server/supabase";
 
 /*
- * Never trust the browser: the roll number, programme and batch are derived
- * here from the email address, and every field is length-checked.
+ * POST /api/auth/signup  { email, password, name }
+ *
+ * Creates an account that waits for an admin's approval. Nothing from the browser is
+ * trusted: the roll number, programme and batch come from the email address, the name is
+ * replaced by the one on the department's roll list when there is one, and every field is
+ * length-checked. Attempts are limited per network, in memory and (once migration 021 has
+ * run) in the database, so the limit holds across server instances.
  */
+
 const MAX_NAME = 80;
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 72; // bcrypt ignores anything longer
+const NO_STORE = { "Cache-Control": "no-store" };
 
-/* Best-effort throttle: 5 attempts per IP per 10 minutes, per server instance. */
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const attempts = new Map<string, number[]>();
 
-function rateLimited(ip: string) {
+function rateLimitedHere(ip: string) {
   const now = Date.now();
-  const recent = (attempts.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  const recent = (attempts.get(ip) ?? []).filter((time) => now - time < WINDOW_MS);
   recent.push(now);
   attempts.set(ip, recent);
   if (attempts.size > 5000) attempts.clear();
   return recent.length > MAX_ATTEMPTS;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function findAuthUserByEmail(admin: any, email: string) {
-  // listUsers is paginated; walk the pages instead of only checking the first 50
+function fail(status: number, error: string) {
+  return NextResponse.json({ error }, { status, headers: NO_STORE });
+}
+
+/** The sign-in account for an address. Only reached for the rare account left without a profile. */
+async function findAuthUser(admin: SupabaseClient, email: string): Promise<User | null> {
   for (let page = 1; page <= 50; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) return null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const match = data?.users?.find((u: any) => u.email?.toLowerCase() === email);
+    const match = data.users.find((user) => user.email?.toLowerCase() === email);
     if (match) return match;
-    if (!data?.users || data.users.length < 1000) return null;
+    if (data.users.length < 1000) return null;
   }
   return null;
 }
 
 export async function POST(request: Request) {
-  if (!isSupabaseConfigured() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-    return NextResponse.json(
-      { error: "Sign-up is switched off in demo mode. Add your Supabase keys to .env.local to enable it." },
-      { status: 503 },
-    );
+  if (!serverConfigured()) return fail(503, "Sign-up is switched off in demo mode. Add your Supabase keys to .env.local to enable it.");
+  if (!sameOrigin(request)) return fail(403, "This request has to come from ChemSAGE itself.");
+
+  const ip = clientIp(request);
+  if (rateLimitedHere(ip) || !(await rateLimit(`signup:${ip}`, MAX_ATTEMPTS, WINDOW_MS / 1000))) {
+    return fail(429, "Too many sign-up attempts. Wait a few minutes and try again.");
+  }
+
+  const body = (await request.json().catch(() => null)) as { email?: unknown; password?: unknown; name?: unknown } | null;
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  const typedName = typeof body?.name === "string" ? body.name.trim().replace(/\s+/g, " ") : "";
+
+  if (!/^[a-z0-9]+@smail\.iitm\.ac\.in$/.test(email)) return fail(403, "Only @smail.iitm.ac.in emails are allowed.");
+  if (typedName.length < 2 || typedName.length > MAX_NAME || /[<>\u0000-\u001f]/.test(typedName)) return fail(400, "Enter your full name (up to 80 characters).");
+  if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) return fail(400, "Password must be 8 to 72 characters.");
+
+  // The roll number comes from the address itself, never from the request body
+  let roll: ReturnType<typeof parseRollNo>;
+  try {
+    roll = parseRollNo(email.split("@")[0]);
+  } catch {
+    return fail(400, "That email doesn't contain a valid Chemistry roll number (e.g. CY25B013).");
   }
 
   try {
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const admin = adminClient();
 
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    if (rateLimited(ip)) {
-      return NextResponse.json({ error: "Too many sign-up attempts. Wait a few minutes and try again." }, { status: 429 });
-    }
+    // The department's roll list, when it has this person, is the source of their name and batch
+    const { data: listed } = await admin.from("registered_rollnos").select("name, programme, batch_year").eq("roll_no", roll.roll_no).maybeSingle();
+    const account = {
+      name: (listed?.name as string | undefined) ?? typedName,
+      programme: (listed?.programme as string | undefined) ?? roll.programme,
+      batch_year: (listed?.batch_year as number | undefined) ?? roll.batch_year,
+    };
+    const metadata = { name: account.name, rollNo: roll.roll_no, programme: account.programme, batch_year: account.batch_year };
 
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== "object") {
-      return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-    }
+    const create = () => admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: metadata });
+    let created = await create();
+    let again = false;
 
-    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-    const password = typeof body.password === "string" ? body.password : "";
-    const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : "";
-
-    if (!/^[a-z0-9]+@smail\.iitm\.ac\.in$/.test(email)) {
-      return NextResponse.json({ error: "Only @smail.iitm.ac.in emails are allowed." }, { status: 403 });
-    }
-    if (!name || name.length > MAX_NAME || /[<>]/.test(name)) {
-      return NextResponse.json({ error: "Enter your full name (up to 80 characters)." }, { status: 400 });
-    }
-    if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
-      return NextResponse.json({ error: "Password must be 8 to 72 characters." }, { status: 400 });
-    }
-
-    // The roll number comes from the address itself, never from the request body
-    let parsedRoll: ReturnType<typeof parseRollNo>;
-    try {
-      parsedRoll = parseRollNo(email.split("@")[0]);
-    } catch {
-      return NextResponse.json({ error: "That email doesn't contain a valid Chemistry roll number (e.g. CY25B013)." }, { status: 400 });
-    }
-    const rollNo = parsedRoll.roll_no;
-    const programme = parsedRoll.programme;
-    const batch_year = parsedRoll.batch_year;
-
-    // 0. Check if roll number is in registered whitelist
-    const { data: registered, error: rollError } = await supabaseAdmin
-      .from('registered_rollnos')
-      .select('name, programme, batch_year')
-      .eq('roll_no', rollNo)
-      .single();
-
-    const isApproved = !rollError && registered;
-    // All signups require admin approval — whitelist only used for data integrity
-    const initialStatus = 'pending';
-
-    const finalName = isApproved ? registered.name : name;
-    const finalProgramme = isApproved ? registered.programme : programme;
-    const finalBatchYear = isApproved ? registered.batch_year : batch_year;
-
-    // 1. Check if user already exists in auth.users BEFORE attempting creation
-    const existingUser = await findAuthUserByEmail(supabaseAdmin, email);
-
-    if (existingUser) {
-      // User already exists in auth.users — check if they have a profile
-      const { data: existingProfile } = await supabaseAdmin
-        .from('profiles')
-        .select('id, status')
-        .eq('id', existingUser.id)
-        .single();
-
-      if (existingProfile) {
-        // Both auth.users AND profile exist — user is already fully registered
-        if (existingProfile.status === 'pending') {
-          return NextResponse.json({
-            error: "Your account is already created and waiting for admin approval. Please sign in instead."
-          }, { status: 409 });
-        }
-        return NextResponse.json({
-          error: "This email is already registered. Please sign in instead."
-        }, { status: 409 });
+    if (created.error) {
+      const taken = created.error.code === "email_exists" || /already (been )?registered|already exists/i.test(created.error.message);
+      if (!taken) {
+        console.error("[signup] account creation failed:", created.error.message);
+        return fail(400, "The account could not be created. Check the details and try again.");
       }
-
-      // ORPHAN: auth.users exists but profile is missing — repair it
-      const meta = existingUser.user_metadata || {};
-      const rName = meta.name || finalName;
-      const rRoll = meta.rollNo || rollNo;
-      const rProg = meta.programme || finalProgramme;
-      const rBatch = meta.batch_year || finalBatchYear;
-
-      // Update password if user is re-signing up (they may have forgotten it)
-      await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
-        password,
-        email_confirm: true,
-        user_metadata: {
-          name: rName,
-          rollNo: rRoll,
-          programme: rProg,
-          batch_year: rBatch
-        }
-      });
-
-      const { error: repairError } = await supabaseAdmin.from('profiles').insert({
-        id: existingUser.id,
-        roll_no: rRoll,
-        name: rName,
-        programme: rProg,
-        batch_year: parseInt(String(rBatch)) || 2024,
-        status: initialStatus,
-        role: 'student',
-        email
-      });
-
-      if (repairError) {
-        console.error('[REPAIR] Failed to recreate profile:', repairError);
-        return NextResponse.json({ error: "Failed to repair account. Contact admin." }, { status: 500 });
+      const { data: profile } = await admin.from("profiles").select("id, status").eq("email", email).maybeSingle();
+      if (profile) {
+        return fail(409, profile.status === "pending" ? "Your account is already created and waiting for admin approval. Sign in instead." : "This email is already registered. Sign in instead.");
       }
-
-      // Log the re-signup
-      try {
-        await supabaseAdmin.from('admin_audit_logs').insert({
-          action_type: 'Signup (Re-request after rejection)',
-          target_type: 'Profile',
-          target_id: existingUser.id,
-          details: { roll_no: rRoll, email, reason: "User re-signed up after previous rejection or orphaned profile" }
-        });
-
-        // Notify admins about the new pending request
-        const { data: admins } = await supabaseAdmin.from('profiles').select('id').eq('role', 'admin');
-        if (admins && admins.length > 0) {
-          const notifications = admins.map(admin => ({
-            user_id: admin.id,
-            title: "New Student Signup (Re-request)",
-            type: 'Admin',
-            message: `Re-signup request pending approval: ${rName} (${rRoll})`,
-          }));
-          await supabaseAdmin.from('notifications').insert(notifications);
-        }
-      } catch {}
-
-      return NextResponse.json({ success: true, userId: existingUser.id });
+      // A sign-in account with no profile (an earlier attempt that half-finished): start it over
+      const leftover = await findAuthUser(admin, email);
+      if (!leftover) return fail(409, "This email is already registered. Sign in instead.");
+      const { data: owned } = await admin.from("profiles").select("id").eq("id", leftover.id).maybeSingle();
+      if (owned) return fail(409, "This email is already registered. Sign in instead.");
+      await admin.auth.admin.deleteUser(leftover.id);
+      created = await create();
+      again = true;
+      if (created.error) {
+        console.error("[signup] account re-creation failed:", created.error.message);
+        return fail(400, "The account could not be created. Try again in a moment.");
+      }
     }
 
-    // 2. No existing user — create fresh
-    const { data: authData, error: signUpError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: {
-        name: finalName,
-        rollNo,
-        programme: finalProgramme,
-        batch_year: finalBatchYear
-      }
-    });
-
-    if (signUpError) {
-      console.error('[SIGNUP] Auth creation failed:', signUpError.message);
-      return NextResponse.json({ error: signUpError.message }, { status: 400 });
-    }
-
-    const userId = authData.user.id;
-
-    // 3. Create profile
-    const { error: profileError } = await supabaseAdmin.from('profiles').insert({
+    const userId = created.data.user!.id;
+    const { error: profileError } = await admin.from("profiles").insert({
       id: userId,
-      roll_no: rollNo,
-      name: finalName,
-      programme: finalProgramme,
-      batch_year: finalBatchYear,
-      status: initialStatus,
-      role: 'student',
-      email
+      roll_no: roll.roll_no,
+      name: account.name,
+      programme: account.programme,
+      batch_year: account.batch_year,
+      // Every sign-up waits for an admin, on the roll list or not
+      status: "pending",
+      role: "student",
+      email,
     });
 
     if (profileError) {
-      // Rollback: delete the auth user if profile creation fails
-      const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-      if (deleteError) {
-        console.error(`[CRITICAL] Orphan created: auth.users ${userId} has no profile. Rollback failed:`, deleteError);
-      }
-      return NextResponse.json({ error: profileError.message }, { status: 400 });
+      // Take the sign-in account back out, so the address can be used again
+      const { error: undoError } = await admin.auth.admin.deleteUser(userId);
+      if (undoError) console.error(`[signup] account ${userId} has no profile and could not be removed:`, undoError.message);
+      const duplicate = profileError.code === "23505";
+      if (!duplicate) console.error("[signup] profile creation failed:", profileError.message);
+      return fail(duplicate ? 409 : 400, duplicate ? "This roll number is already registered. Sign in instead." : "The account could not be created. Try again in a moment.");
     }
 
-    // 4. Log and notify admins
+    // The audit log and the admins' notifications are best-effort: the account exists either way
     try {
-      await supabaseAdmin.from('admin_audit_logs').insert({
-        action_type: 'Signup (Pending Approval)',
-        target_type: 'Profile',
+      await admin.from("admin_audit_logs").insert({
+        action_type: again ? "Signup (Re-request)" : "Signup (Pending Approval)",
+        target_type: "Profile",
         target_id: userId,
-        details: { roll_no: rollNo, email, in_whitelist: isApproved }
+        details: { roll_no: roll.roll_no, email, on_roll_list: Boolean(listed) },
       });
-
-      // Notify all admins about new pending signup
-      const { data: admins } = await supabaseAdmin.from('profiles').select('id').eq('role', 'admin');
-      if (admins && admins.length > 0) {
-        const notifications = admins.map(admin => ({
-          user_id: admin.id,
-          title: "New Student Signup",
-          type: 'Admin',
-          message: `New signup request pending approval: ${finalName} (${rollNo})`,
-        }));
-        await supabaseAdmin.from('notifications').insert(notifications);
+      const { data: admins } = await admin.from("profiles").select("id").eq("role", "admin").eq("status", "active");
+      if (admins?.length) {
+        await admin.from("notifications").insert(
+          admins.map((person) => ({
+            user_id: person.id,
+            type: "Admin",
+            title: "New sign-up",
+            message: `${account.name} (${roll.roll_no}) is waiting for approval.`,
+            link: "/admin?tab=approvals",
+          })),
+        );
       }
-    } catch {}
+    } catch {
+      // Nothing to do: admins still see the request under Approvals.
+    }
 
-    return NextResponse.json({ success: true, userId });
-  } catch (err) {
-    const error = err as Error;
-    console.error('[SIGNUP] Unexpected error:', error);
+    return NextResponse.json({ success: true }, { headers: NO_STORE });
+  } catch (caught) {
     // Internal details stay in the server log, not in the response
-    return NextResponse.json({ error: "Something went wrong creating your account. Try again in a moment." }, { status: 500 });
+    console.error("[signup] unexpected error:", caught);
+    return fail(500, "Something went wrong creating your account. Try again in a moment.");
   }
 }

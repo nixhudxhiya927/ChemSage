@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreVertical, Search, type LucideIcon } from "lucide-react";
 import { IconButton } from "@/components/ui/Button";
+import { useLayer } from "@/components/ui/Layer";
 import { ErrorBlock, Skeleton } from "@/components/ui/Feedback";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
@@ -98,7 +99,7 @@ export function Collapse({ open, children, gap = true }: { open: boolean; childr
 /* ═══ Loading shapes at their real sizes ══════════════════════════════════════ */
 
 /** A row card's frame (63px, white, the 1px edge) with grey bars where the words will be. */
-export function RowCardSkeleton({ disc = true, trailing = true }: { disc?: boolean; trailing?: boolean }) {
+function RowCardSkeleton({ disc = true, trailing = true }: { disc?: boolean; trailing?: boolean }) {
   return (
     <div className="row-card" aria-hidden="true">
       {disc ? <span className="size-8 shrink-0 rounded-full bg-[var(--rule)]" /> : null}
@@ -181,6 +182,9 @@ export function RowMenu({ label, items, disabledLabel }: { label: string; items:
     setPosition({ top, left });
   };
 
+  // Esc closes the menu before any dialog under it
+  useLayer(open, () => close());
+
   useEffect(() => {
     if (!open) return;
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
@@ -207,11 +211,7 @@ export function RowMenu({ label, items, disabledLabel }: { label: string; items:
   const onMenuKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const entries = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
     const index = entries.indexOf(document.activeElement as HTMLElement);
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    } else if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown") {
       event.preventDefault();
       entries[(index + 1) % entries.length]?.focus();
     } else if (event.key === "ArrowUp") {
@@ -258,7 +258,7 @@ export function RowMenu({ label, items, disabledLabel }: { label: string; items:
               aria-label={label}
               onKeyDown={onMenuKey}
               style={{ top: position.top, left: position.left, width: MENU_WIDTH }}
-              className="fixed z-[75] origin-top-right animate-scale-in rounded-[var(--radius-inner)] bg-[var(--overlay)] py-1 shadow-[var(--elev-lg)]"
+              className="fixed z-[100] origin-top-right animate-scale-in rounded-[var(--radius-inner)] bg-[var(--overlay)] py-1 shadow-[var(--elev-lg)]"
             >
               {items.map((item) => {
                 const Icon = item.icon;

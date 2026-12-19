@@ -43,7 +43,7 @@ export function ThemeMenuItem({ className }: { className?: string }) {
       type="button"
       onClick={() => set(next)}
       className={cn(
-        "flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-sm text-[var(--muted)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
+        "flex min-h-11 w-full items-center gap-3 rounded-[var(--radius-control)] px-4 text-left text-sm text-[var(--muted)] transition-colors duration-[var(--t-ui)] hover:bg-[var(--hover)] hover:text-[var(--text)]",
         className,
       )}
     >

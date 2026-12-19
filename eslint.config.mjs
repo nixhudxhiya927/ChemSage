@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated copy of pdf.js (scripts/copy-pdfjs.mjs)
+    "public/pdfjs/**",
     // Local AI assistant tooling (gitignored)
     ".agents/**",
     ".claude/**",

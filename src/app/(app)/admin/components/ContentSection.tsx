@@ -24,6 +24,7 @@ import {
   storageLocation,
   type LibraryKind,
 } from "@/lib/library";
+import { openFileInNewTab } from "@/lib/files";
 import { supabase } from "@/lib/supabase";
 import type { ExamPaper, Profile, ResourceItem } from "@/lib/types";
 import { cn, formatBytes, timeShort } from "@/lib/utils";
@@ -143,6 +144,8 @@ export default function ContentSection({ me, courses, logAdminAction, onRemoved 
       const { error: storageError } = await supabase.storage.from(location.bucket).remove([location.path]);
       if (storageError) toast.warning("The file stayed in storage.", { description: storageError.message });
     }
+    const preview = entry.item.preview_url ? storageLocation(entry.item.preview_url) : null;
+    if (preview) await supabase.storage.from(preview.bucket).remove([preview.path]);
     const table = entry.kind === "paper" ? "exam_papers" : "resources";
     const { error } = await supabase.from(table).delete().eq("id", entry.item.id);
     setRemoveBusy(false);
@@ -309,14 +312,13 @@ function ContentRow({ entry, course, onEdit, onRemove }: { entry: Entry; course?
             {kind === "paper" ? "Paper" : FAMILY_LABEL[family]}
           </span>
           <span className="min-w-0">
-            <a
-              href={item.file_url}
-              target="_blank"
-              rel="noreferrer"
-              className="block max-w-[28rem] truncate text-sm font-medium text-[var(--text)] hover:text-[var(--accent-ink)] hover:underline"
+            <button
+              type="button"
+              onClick={() => void openFileInNewTab(kind, item.id, item.file_url)}
+              className="block max-w-[28rem] truncate text-left text-sm font-medium text-[var(--text)] hover:text-[var(--accent-ink)] hover:underline"
             >
               {item.title}
-            </a>
+            </button>
             <span className="sub max-w-[28rem] truncate">{meta.filter(Boolean).join(" · ")}</span>
           </span>
         </span>
@@ -342,7 +344,7 @@ function ContentRow({ entry, course, onEdit, onRemove }: { entry: Entry; course?
         <RowMenu
           label={`Actions for ${item.title}`}
           items={[
-            { label: "Open file", icon: ExternalLink, onSelect: () => window.open(item.file_url, "_blank", "noopener") },
+            { label: "Open file", icon: ExternalLink, onSelect: () => void openFileInNewTab(kind, item.id, item.file_url) },
             { label: "Edit details", icon: Pencil, onSelect: onEdit },
             { label: "Remove", icon: Trash2, danger: true, onSelect: onRemove },
           ]}

@@ -6,101 +6,29 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   ChemSAGE design system v6: Library
+   ChemSAGE design system v8
 
-   Neutral greys and the platform's own UI font, the way Apple and Google set
-   their products. One blue marks what you can act on. Every value lives in
-   the token block of app-kit.css; this file maps older token names onto
-   those tokens and adds the shared primitives.
+   The best of a photo-sharing app and a chat app. Light: white, thin grey
+   lines, flat boxes with small corners, the platform's own font. Dark: three
+   layered slate greys. One blue-violet marks what you can act on; the warm
+   gradient is the brand. Every colour, size and radius lives in the token
+   block of app-kit.css; this file adds the layout measures and the shared
+   primitives.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* ═══ Older token names, mapped onto the sheet's tokens ═══════════════════ */
-
 :root {
-  --bg-base: var(--ground);
-  --bg-raised: var(--raised);
-  --bg-overlay: var(--overlay);
-  --bg-canvas: var(--canvas);
-  --bg-sheet: var(--ground);
-  --nav-hover: var(--hover);
-  --nav-active: var(--active);
-  --search-bg: var(--hover);
-  --bubble-in: var(--pill-neutral-bg);
-  --bubble-out: var(--primary);
-  --bubble-out-ink: var(--primary-ink);
-  --bg-subtle: var(--surface);
-  --bg-muted: var(--rule);
-  --bg-inset: var(--surface);
-
-  --fg-default: var(--text);
-  --fg-muted: var(--muted);
-  --fg-faint: var(--faint);
-
-  --border-subtle: var(--rule);
-  --border-default: var(--border);
-  --border-strong: var(--control);
-
-  --highlight: var(--primary);
-  --highlight-fg: var(--primary-ink);
-  --highlight-muted: var(--tint-3);
-
-  --success: var(--positive);
-  --success-muted: var(--pill-positive-bg);
-  --success-border: var(--border);
-  --success-solid: var(--positive);
-  --warning-muted: var(--pill-warning-bg);
-  --warning-border: var(--border);
-  --warning-solid: var(--warning);
-  --info: var(--text);
-  --info-muted: var(--pill-neutral-bg);
-  --info-border: var(--border);
-  --error: var(--negative);
-  --error-muted: var(--pill-negative-bg);
-  --error-border: var(--negative-border);
-  --error-solid: var(--negative);
-  --on-solid: var(--primary-ink);
-
-  --mod-dashboard: var(--text);
-  --mod-vault: var(--text);
-  --mod-archive: var(--text);
-  --mod-schedule: var(--text);
-  --mod-hub: var(--text);
-  --mod-groups: var(--text);
-  --mod-tasks: var(--text);
-  --mod-admin: var(--text);
-  --grid-line: transparent;
-
-  /* The mark sits in the accent, its ring cut out in the colour behind it */
-  --logo-fill: var(--accent);
-  --logo-ring: var(--canvas);
-
   /* Layout */
   --content-max: 1100px;
   --content-narrow: 728px;
   --sidebar-compact: 68px;
-  --panel-width: 320px;
-  --list-width: 384px;
   --topbar-h: 64px;
   --tabbar-h: 72px;
   --page-pad: 16px;
-  --shell-chrome: calc(var(--topbar-h) + var(--tabbar-h) + env(safe-area-inset-bottom) + var(--page-pad) * 2);
-
-  /* Motion: one pair everywhere */
-  --duration-fast: var(--t-press);
-  --duration-default: var(--t-ui);
-  --duration-medium: var(--t-ui);
-  --duration-slow: var(--t-ui);
 }
 
 @media (min-width: 641px) {
   :root {
     --page-pad: 24px;
-  }
-}
-
-@media (min-width: 768px) {
-  :root {
-    --shell-chrome: calc(var(--topbar-h) + 16px + var(--page-pad) * 2);
   }
 }
 
@@ -113,12 +41,7 @@
 /* ═══ Tailwind theme: utilities read the same tokens ══════════════════════ */
 
 @theme inline {
-  --color-background: var(--ground);
-  --color-foreground: var(--text);
-
   --font-sans: var(--font);
-  --font-serif: var(--font-display);
-  --font-mono: var(--font-code);
 
   --text-xs: var(--fs-small);
   --text-xs--line-height: var(--lh-small);
@@ -128,27 +51,8 @@
   --text-base--line-height: var(--lh-lead);
   --text-lg: var(--fs-lead);
   --text-lg--line-height: var(--lh-lead);
-  --text-xl: var(--fs-page);
-  --text-xl--line-height: var(--lh-page);
   --text-2xl: var(--fs-page);
   --text-2xl--line-height: var(--lh-page);
-  --text-3xl: var(--fs-kpi);
-  --text-3xl--line-height: var(--lh-kpi);
-  --text-4xl: var(--fs-title-md);
-  --text-4xl--line-height: var(--lh-title-md);
-  --text-5xl: var(--fs-title);
-  --text-5xl--line-height: var(--lh-title);
-
-  --radius-panel: var(--radius-card);
-  --radius-row: var(--radius-inner);
-  --radius-frame: var(--radius-sheet);
-
-  --shadow-xs: var(--elev-sm);
-  --shadow-sm: var(--elev-sm);
-  --shadow-md: var(--elev-md);
-  --shadow-lg: var(--elev-lg);
-  --shadow-xl: var(--elev-lg);
-  --shadow-2xl: var(--elev-lg);
 }
 
 /* ═══ Base ═════════════════════════════════════════════════════════════════ */
@@ -298,12 +202,13 @@
 /* ═══ Shared primitives ════════════════════════════════════════════════════ */
 
 @layer components {
-  /* A tonal panel: one layer, its title and rows sit directly on it. No border, no shadow. */
+  /* A box: white, one thin line around it, no shadow. Its title and rows sit directly on it. */
   .panel {
     min-width: 0;
     padding: var(--pad);
+    border: 1px solid var(--border);
     border-radius: var(--radius-card);
-    background: var(--surface);
+    background: var(--ground);
   }
   .panel-head {
     display: flex;
@@ -322,7 +227,7 @@
     color: var(--text);
   }
 
-  /* The one white inner card per screen (the main chart) */
+  /* A box inside a box (the main chart) */
   .inner-card {
     min-width: 0;
     border: 1px solid var(--border);
@@ -330,7 +235,7 @@
     background: var(--raised);
   }
 
-  /* A 63px row card inside a tonal panel: one step lighter, a border one step darker */
+  /* A 63px row inside a box, with its own thin line around it */
   .row-card {
     display: flex;
     align-items: center;
@@ -346,7 +251,7 @@
   a.row-card:hover,
   button.row-card:hover,
   .row-card[data-interactive]:hover {
-    border-color: var(--control);
+    border-color: var(--control-strong);
   }
   a.row-card:active,
   button.row-card:active {
@@ -488,7 +393,7 @@
   font-family: var(--font-display);
   font-size: var(--fs-title-sm);
   line-height: var(--lh-title-sm);
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: var(--tracking-tight);
   color: var(--text);
   @media (min-width: 641px) {
@@ -506,12 +411,22 @@
   font-family: var(--font-display);
   font-size: var(--fs-page);
   line-height: var(--lh-page);
-  font-weight: 600;
-  letter-spacing: var(--tracking-title);
+  font-weight: 700;
+  letter-spacing: -0.025em;
   color: var(--text);
   @media (max-width: 640px) {
     font-size: 24px;
     line-height: 30px;
+  }
+  /* The brand's full stop: a small square in the gradient, as on the landing page.
+     A person's name is not a sentence, so it opts out with data-plain. */
+  &:not([data-plain])::after {
+    content: "";
+    display: inline-block;
+    width: 0.18em;
+    height: 0.18em;
+    margin-left: 0.08em;
+    background: var(--brand-gradient);
   }
 }
 
@@ -522,13 +437,6 @@
   line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--text);
-}
-
-@utility text-h3 {
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: 500;
   color: var(--text);
 }
 
@@ -546,16 +454,6 @@
   color: var(--muted);
 }
 
-/* Small label: sentence case, no tracking */
-@utility text-overline {
-  font-size: var(--fs-small);
-  font-weight: 500;
-  line-height: var(--lh-small);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--muted);
-}
-
 /* Figures: regular weight, tabular */
 @utility text-kpi {
   font-family: var(--font-display);
@@ -567,26 +465,11 @@
   color: var(--text);
 }
 
-@utility text-mono {
-  font-family: var(--font-code);
-  font-variant-numeric: tabular-nums;
-}
-
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
 
-@utility font-display {
-  font-family: var(--font-display);
-}
-
 /* ═══ Layout helpers ═══════════════════════════════════════════════════════ */
-
-/* Full-height working area inside the app shell (file explorer, chats) */
-@utility h-shell {
-  height: calc(100dvh - var(--shell-chrome));
-  min-height: 440px;
-}
 
 @utility scrollbar-hide {
   scrollbar-width: none;
@@ -603,14 +486,6 @@
   min-width: 44px;
 }
 
-/* Retired decoration, kept as no-ops so older markup still compiles cleanly */
-@utility paper-grid { background-image: none; }
-@utility marker { background: none; }
-@utility glass { background: var(--raised); border: 1px solid var(--border); }
-@utility glass-light { background: var(--surface); }
-@utility glass-border { border: 1px solid var(--border); }
-@utility text-gradient { color: var(--text); }
-
 /* ═══ Motion: quick, springy, and only where something changed ═══════════ */
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -620,26 +495,21 @@
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes drawer-in { from { transform: translateX(-100%); } to { transform: translateX(0); } }
 @keyframes panel-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-@keyframes slide-in-right { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes spinner { to { transform: rotate(360deg); } }
-@keyframes scan { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
 @keyframes skeleton { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
 @utility animate-fade-in { animation: fade-in var(--t-ui) var(--ease-out) both; }
-@utility animate-page-in { animation: page-in var(--t-page) var(--ease-out) both; }
-@utility animate-scale-in { animation: scale-in var(--t-ui) var(--ease-spring) both; }
+/* Entrances that move or scale fill backwards only: when they end no transform is left on the
+   element, so position: fixed overlays inside it still measure against the screen. */
+@utility animate-page-in { animation: page-in var(--t-page) var(--ease-out) backwards; }
+@utility animate-scale-in { animation: scale-in var(--t-ui) var(--ease-spring) backwards; }
 @utility animate-backdrop-enter { animation: fade-in var(--t-ui) var(--ease-out) both; }
-@utility animate-sheet-up { animation: sheet-up var(--t-page) var(--ease-out) both; }
-@utility animate-slide-down { animation: rise var(--t-ui) var(--ease-out) both; }
-@utility animate-row-in { animation: rise var(--t-ui) var(--ease-out) both; }
-@utility animate-drawer-in { animation: drawer-in var(--t-page) var(--ease-out) both; }
-@utility animate-panel-in { animation: panel-in var(--t-page) var(--ease-out) both; }
-@utility animate-slide-in-right { animation: slide-in-right var(--t-ui) var(--ease-out) both; }
+@utility animate-sheet-up { animation: sheet-up var(--t-page) var(--ease-out) backwards; }
+@utility animate-row-in { animation: rise var(--t-ui) var(--ease-out) backwards; }
+@utility animate-drawer-in { animation: drawer-in var(--t-page) var(--ease-out) backwards; }
+@utility animate-panel-in { animation: panel-in var(--t-page) var(--ease-out) backwards; }
 @utility animate-spinner { animation: spinner 0.7s linear infinite; }
-@utility animate-spectrum-scan { animation: scan 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @utility animate-skeleton { animation: skeleton 1.4s ease-in-out infinite; }
-@utility animate-slide-up { animation: rise var(--t-ui) var(--ease-out) both; }
-@utility animate-fade-in-up { animation: rise var(--t-ui) var(--ease-out) both; }
 
 /* Lists stagger in by a few milliseconds per row, capped so long lists never wait */
 @utility stagger {

@@ -363,7 +363,7 @@ function WeekSkeleton() {
       <div aria-hidden="true" className="@min-[640px]:hidden">
         <div className="mb-3 flex gap-1 overflow-hidden">
           {DAYS.map((day) => (
-            <span key={day} className="skeleton block h-8 w-12 shrink-0 rounded-full" />
+            <span key={day} className="skeleton block h-8 w-12 shrink-0 rounded-[var(--radius-control)]" />
           ))}
         </div>
         <div className="space-y-6 pl-12">

@@ -305,7 +305,7 @@ export default function NotificationsPage() {
           <div aria-hidden="true" className="mt-4 flex gap-0.5">
             {[56, 92, 108, 84].map((width) => (
               <span key={width} className="flex h-11 items-center px-1.5" style={{ width }}>
-                <span className="skeleton block h-8 w-full rounded-full" />
+                <span className="skeleton block h-8 w-full rounded-[var(--radius-control)]" />
               </span>
             ))}
           </div>

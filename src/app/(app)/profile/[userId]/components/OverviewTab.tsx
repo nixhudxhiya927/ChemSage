@@ -50,17 +50,17 @@ export default function OverviewTab({
   contributions: Source<Contributions>;
 }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-6 lg:col-start-2 lg:row-start-1">
         <ContactCard profile={profile} isOwner={isOwner} contact={contact} />
         {profile.academic_interests?.length ? (
-          <section aria-labelledby="interests-title" className="rounded-[var(--radius-card)] bg-[var(--surface)] p-5">
+          <section aria-labelledby="interests-title" className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-5">
             <h2 id="interests-title" className="text-h2">
               Interests
             </h2>
             <ul className="mt-3 flex flex-wrap gap-1.5">
               {profile.academic_interests.map((item) => (
-                <li key={item} className="rounded-full bg-[var(--raised)] px-3 py-1 text-sm text-[var(--text)] shadow-[inset_0_0_0_1px_var(--border)]">
+                <li key={item} className="rounded-[var(--radius-control)] bg-[var(--raised)] px-3 py-1 text-sm text-[var(--text)] shadow-[inset_0_0_0_1px_var(--border)]">
                   {item}
                 </li>
               ))}
@@ -80,7 +80,7 @@ function ContactCard({ profile, isOwner, contact }: { profile: Profile; isOwner:
   const hidden = isOwner && contact.data && !contact.data.phone_visible;
 
   return (
-    <section aria-labelledby="contact-title" className="rounded-[var(--radius-card)] bg-[var(--surface)] p-5">
+    <section aria-labelledby="contact-title" className="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-5">
       <h2 id="contact-title" className="text-h2">
         Contact
       </h2>

@@ -10,6 +10,7 @@ import { MobileTabBar } from "@/components/MobileTabBar";
 import { Sidebar } from "@/components/Sidebar";
 import { AppRouteGate } from "@/components/auth/RouteGate";
 import { SampleNotice } from "@/components/ui/Kit";
+import { Portal, useLayer, useScrollLock } from "@/components/ui/Layer";
 import { LogoMark, Wordmark } from "@/components/brand/Logo";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
@@ -54,12 +55,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  useEffect(() => {
-    if (!drawerOpen) return;
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setDrawerOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [drawerOpen]);
+  useLayer(drawerOpen, () => setDrawerOpen(false));
+  useScrollLock(drawerOpen);
 
   /** Desktop: rail and drawer swap. Phone: the drawer slides over the page. */
   const toggleMenu = () => {
@@ -81,7 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <AppRouteGate>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-full focus:bg-[var(--primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--primary-ink)]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[90] focus:rounded-[var(--radius-control)] focus:bg-[var(--primary)] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[var(--primary-ink)]"
       >
         Skip to content
       </a>
@@ -100,18 +97,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="hidden h-11 w-full max-w-[40rem] items-center gap-3.5 rounded-full bg-[var(--hover)] px-5 text-left text-sm text-[var(--muted)] transition-[background-color,box-shadow] duration-[var(--t-hover)] hover:bg-[var(--ground)] hover:shadow-[var(--elev-md)] md:flex"
+            className="hidden h-11 w-full max-w-[40rem] items-center gap-3.5 rounded-[var(--radius-control)] bg-[var(--hover)] px-5 text-left text-sm text-[var(--muted)] transition-[background-color,box-shadow] duration-[var(--t-hover)] hover:bg-[var(--ground)] hover:shadow-[var(--elev-md)] md:flex"
           >
             <Search size={20} className="shrink-0" />
             <span className="flex-1 truncate">Search papers, notes and people</span>
-            <kbd className="hidden rounded-[var(--radius-xs)] bg-[var(--ground)] px-1.5 py-0.5 font-sans text-[11px] text-[var(--muted)] shadow-[var(--elev-sm)] lg:inline">Ctrl K</kbd>
+            <kbd className="hidden rounded-[var(--radius-xs)] border border-[var(--border)] bg-[var(--ground)] px-1.5 py-0.5 font-sans text-[11px] text-[var(--muted)] lg:inline">Ctrl K</kbd>
           </button>
 
           <div className="ml-auto flex items-center gap-1">
             {isDemoMode ? (
               <span
                 title="No database is connected, so you are looking at sample data. Changes disappear on reload."
-                className="mr-1 hidden rounded-full px-3 py-1 text-xs text-[var(--muted)] shadow-[inset_0_0_0_1px_var(--control)] lg:inline-block"
+                className="mr-1 hidden rounded-[var(--radius-control)] px-3 py-1 text-xs text-[var(--muted)] shadow-[inset_0_0_0_1px_var(--control)] lg:inline-block"
               >
                 Demo data
               </span>
@@ -137,7 +134,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ref={mainRef}
             id="main"
             tabIndex={-1}
-            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--ground)] outline-none md:mb-3 md:mr-3 md:rounded-[var(--radius-sheet)] md:shadow-[var(--elev-sm)]"
+            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-[var(--ground)] outline-none md:mb-3 md:mr-3 md:rounded-[var(--radius-sheet)] md:border md:border-[var(--border)]"
           >
             <div className="mx-auto w-full max-w-[calc(var(--content-max)+var(--page-pad)*2)] px-[var(--page-pad)] py-[var(--page-pad)]">
               {children}
@@ -151,23 +148,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ─── Phone drawer ───────────────────────────────────────────────── */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-[60] md:hidden" role="dialog" aria-modal="true" aria-label="Main menu">
-          <div className="absolute inset-0 bg-[var(--scrim)] animate-backdrop-enter" onClick={() => setDrawerOpen(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-[19rem] max-w-[85vw] animate-drawer-in flex-col rounded-r-[var(--radius-sheet)] bg-[var(--canvas)] pt-3 shadow-[var(--elev-lg)]">
-            <div className="mb-2 flex items-center justify-between px-4">
-              <span className="flex items-center gap-2.5">
-                <LogoMark size={24} />
-                <Wordmark />
-              </span>
-              <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close menu" className={roundButton}>
-                <X size={20} />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1">
-              <Sidebar collapsed={false} onNavigate={() => setDrawerOpen(false)} />
+        <Portal>
+          <div className="fixed inset-0 z-[60] md:hidden" role="dialog" aria-modal="true" aria-label="Main menu">
+            <div className="absolute inset-0 bg-[var(--scrim)] animate-backdrop-enter" onClick={() => setDrawerOpen(false)} />
+            <div className="absolute inset-y-0 left-0 flex w-[19rem] max-w-[85vw] animate-drawer-in flex-col rounded-r-[var(--radius-sheet)] bg-[var(--canvas)] pt-3 shadow-[var(--elev-lg)]">
+              <div className="mb-2 flex items-center justify-between px-4">
+                <span className="flex items-center gap-2.5">
+                  <LogoMark size={24} />
+                  <Wordmark />
+                </span>
+                <button type="button" onClick={() => setDrawerOpen(false)} aria-label="Close menu" className={roundButton}>
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1">
+                <Sidebar collapsed={false} onNavigate={() => setDrawerOpen(false)} />
+              </div>
             </div>
           </div>
-        </div>
+        </Portal>
       ) : null}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

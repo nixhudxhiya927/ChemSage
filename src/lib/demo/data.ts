@@ -185,7 +185,7 @@ export function createDemoDatabase(): DemoDatabase {
     const entry = courseOf(code);
     return {
       id,
-      title: `${code} ${String(entry?.name ?? code)}`,
+      title: String(entry?.name ?? code),
       course_code: code,
       exam_type: type,
       year,
@@ -320,5 +320,9 @@ export function createDemoDatabase(): DemoDatabase {
     schedule,
     notifications,
     admin_audit_logs,
+    // Migration 021: folders, file history and larger-upload requests start empty
+    library_folders: [],
+    library_activity: [],
+    upload_requests: [],
   };
 }

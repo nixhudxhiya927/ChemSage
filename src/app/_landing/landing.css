@@ -1,0 +1,214 @@
+/*
+ * ChemSAGE landing page: one screen that says what this is and lets you in. A bar with the
+ * name, a headline with one sentence and two buttons, and a halftone benzene ring beside it
+ * (under it on a phone, in its own space, so nothing sits on top of anything else). It reads
+ * the app's own tokens, so it follows the light and dark themes with everything else, and the
+ * ring is printed in the brand gradient.
+ */
+
+.lp {
+  --lp-pad: clamp(20px, 5vw, 64px);
+  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 100dvh;
+  background: var(--ground);
+  color: var(--text);
+}
+/* On the dark theme the page sits on the deepest layer, so the molecule glows against it */
+:root[data-theme="dark"] .lp {
+  background: var(--canvas);
+}
+
+/* Entrance: the words rise into place once, then the ring fades in beside them */
+.lp-in {
+  animation: lp-rise 700ms var(--lp-ease) both;
+  animation-delay: var(--d, 0ms);
+}
+@keyframes lp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ─── Bar ────────────────────────────────────────────────────────────── */
+
+.lp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 0 var(--lp-pad);
+}
+.lp-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-inline: -8px;
+  padding-inline: 8px;
+  border-radius: var(--radius-full);
+}
+
+/* ─── Buttons ────────────────────────────────────────────────────────── */
+
+.lp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: var(--radius-control);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-hover) var(--ease-out),
+    box-shadow var(--t-hover) var(--ease-out),
+    transform var(--t-press) var(--ease-out);
+}
+.lp-btn:active {
+  transform: scale(0.98);
+}
+.lp-btn--solid {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+.lp-btn--solid:hover {
+  background: var(--primary-hover);
+}
+.lp-btn--quiet {
+  box-shadow: inset 0 0 0 1px var(--control);
+  color: var(--text);
+}
+.lp-btn--quiet:hover {
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--control-strong);
+}
+
+/* ─── Words and ring ─────────────────────────────────────────────────── */
+
+.lp-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  width: 100%;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding: clamp(24px, 5vh, 56px) var(--lp-pad);
+}
+.lp-hero {
+  max-width: 620px;
+}
+.lp-title {
+  font-family: var(--font-display);
+  font-size: clamp(40px, 5.6vw, 76px);
+  font-weight: 700;
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+/* The brand's full stop: a small square in the gradient, as on every page title in the app */
+.lp-stop {
+  display: inline-block;
+  width: 0.16em;
+  height: 0.16em;
+  margin-left: 0.07em;
+  background: var(--brand-gradient);
+}
+.lp-lead {
+  max-width: 31rem;
+  margin-top: clamp(16px, 2.6vh, 24px);
+  color: var(--muted);
+  font-size: clamp(16px, 1.25vw, 18px);
+  line-height: 1.6;
+}
+.lp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: clamp(24px, 4vh, 36px);
+}
+.lp-demo {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lp-figure {
+  justify-self: end;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 1;
+}
+.lp-art {
+  /* Printed in the brand gradient. On the light theme it is ink on paper: the dots grow with the shadow */
+  --dither-stops: var(--brand-1), var(--brand-2), var(--brand-3), var(--brand-4), var(--brand-5);
+  --dither-ink: var(--brand-3);
+  --dither-glow: var(--text);
+  --dither-field: var(--control);
+  --dither-print: 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+:root[data-theme="dark"] .lp-art {
+  --dither-print: 0;
+}
+.lp-art canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* ─── Foot ───────────────────────────────────────────────────────────── */
+
+.lp-foot {
+  padding: 18px var(--lp-pad) 22px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* ─── Smaller screens ────────────────────────────────────────────────── */
+
+/* One column: the words first, the ring under them in a block of its own */
+@media (max-width: 860px) {
+  .lp-main {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: clamp(20px, 5vh, 40px);
+    padding-top: clamp(20px, 6vh, 56px);
+  }
+  .lp-figure {
+    justify-self: center;
+    max-width: min(100%, 380px);
+  }
+  .lp-foot {
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .lp-actions .lp-btn {
+    flex: 1 1 0;
+    padding-inline: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-in {
+    animation: none;
+  }
+  .lp-btn {
+    transition: none;
+  }
+}

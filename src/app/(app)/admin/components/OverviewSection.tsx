@@ -91,7 +91,7 @@ function Figures({ stats }: { stats: Source<AdminStats | null> }) {
 
 function TileFrame({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className={cn("flex min-h-28 flex-col rounded-[var(--radius-card)] bg-[var(--surface)] p-4 sm:min-h-32", TILE)}>
+    <div className={cn("flex min-h-28 flex-col rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--ground)] p-4 sm:min-h-32", TILE)}>
       <span className="text-xs text-[var(--muted)]">{label}</span>
       {children}
     </div>
